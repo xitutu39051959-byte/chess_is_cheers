@@ -470,17 +470,24 @@ export class DuelRoom {
       this.onTutorial(this.kind);
     });
 
-    this.resizeObserver = new ResizeObserver(() => {
+    this._syncPkLayout = () => {
+      if (!this.stageEl) return;
+      const isPk = this.mode === "pk";
+      const isPortrait = window.innerHeight >= window.innerWidth;
+      this.stageEl.classList.toggle("is-pk-portrait", isPk && isPortrait);
+      this.stageEl.classList.toggle("is-pk-landscape", isPk && !isPortrait);
+      const p2Pane = this.stageEl.querySelector('.duel-pane[data-slot="p2"]');
+      if (p2Pane) p2Pane.classList.toggle("is-rotated", isPk && isPortrait);
       this._resizeCanvases();
+    };
+
+    this.resizeObserver = new ResizeObserver(() => {
+      this._syncPkLayout();
     });
     this.resizeObserver.observe(this.stageEl);
 
     this.onOrientationChange = () => {
-      if (this.mode === "pk") {
-        this._renderStagePanes();
-      } else {
-        this._resizeCanvases();
-      }
+      this._syncPkLayout();
     };
     window.addEventListener("orientationchange", this.onOrientationChange);
   }
