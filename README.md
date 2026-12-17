@@ -14,6 +14,7 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory dist
 打开 http://127.0.0.1:4173 。从本仓库根目录运行时直接执行第二行。
 
 有 Node.js 22+ 时，也可用 `npm run dev` 启动；`npm test` 执行规则测试，`npm run build` 检查静态发布产物。
+Windows 用户也可在文件管理器中双击 `start.cmd` 启动（需 Node.js 22+）。
 
 ## 已实现
 
