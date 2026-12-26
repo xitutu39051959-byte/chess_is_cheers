@@ -1,3 +1,4 @@
+import { xiangqiMotion } from './move-events.js';
 import { boardThemes } from './themes.js';
 import * as T from './vendor/three.module.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
@@ -12,24 +13,43 @@ const squareRC=s=>[8-Number(s[1]),s.charCodeAt(0)-97];
 
 // Geometry and materials are reused across positions. Only changed positions rebuild.
 export class Board3D {
-  constructor(host,onCell,onOrbit,onFailure){
-    this.host=host;this.onCell=onCell;this.onOrbit=onOrbit;this.onFailure=onFailure;
+  constructor(host,onOrbit,onFailure){
+    this.host=host;this.onOrbit=onOrbit;this.onFailure=onFailure;
     this.renderer=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'low-power'});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.75));
     this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=T.PCFSoftShadowMap;
     this.renderer.outputColorSpace=T.SRGBColorSpace;this.renderer.toneMapping=T.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.35;
     const canvas=this.renderer.domElement;canvas.setAttribute('aria-label','三维棋盘：点击落子，拖动旋转，滚轮缩放。键盘可使用下方棋盘。');canvas.setAttribute('role','img');host.append(canvas);
-    this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(39,1,.1,100);this.camera.position.set(1,10,10);
-    this.controls=new OrbitControls(this.camera,canvas);this.controls.target.set(0,.3,0);this.controls.enablePan=false;this.controls.minDistance=10.5;this.controls.maxDistance=23;this.controls.minPolarAngle=T.MathUtils.degToRad(15);this.controls.maxPolarAngle=T.MathUtils.degToRad(65);this.controls.rotateSpeed=.65;this.controls.enableDamping=false;
-    this.controls.addEventListener('change',()=>{this.updateKeyLight();this.draw();if(!this.settingCamera)this.onOrbit?.(T.MathUtils.radToDeg(this.controls.getPolarAngle()),T.MathUtils.radToDeg(this.controls.getAzimuthalAngle()));});
+    this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(39,1,.1,100);this.camera.position.set(0,.3,19.5);
+    this.controls=new OrbitControls(this.camera,canvas);this.controls.target.set(0,.3,0);this.controls.enablePan=false;this.controls.minDistance=10.5;this.controls.maxDistance=23;this.controls.minPolarAngle=T.MathUtils.degToRad(15);this.controls.maxPolarAngle=T.MathUtils.degToRad(65);this.controls.rotateSpeed=.65;this.controls.enableDamping=true;
+    this.controls.dampingFactor=.075;
+    this.motion=true;
+    this.controls.addEventListener('change',()=>{
+      if(this.settingCamera||this.inFrame)return;
+      this.cameraMoving=true;
+      this.requestFrame();
+    });
+    // OrbitControls damps rotations but applies wheel deltas immediately.
+    canvas.addEventListener('wheel',event=>{
+      if(!this.controls.enabled)return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      if(this.dragging)return;
+      const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1);
+      const base=this.zoomTarget??this.controls.getDistance();
+      this.zoomTarget=T.MathUtils.clamp(base*Math.exp(T.MathUtils.clamp(delta*.0012,-.3,.3)),this.controls.minDistance,this.controls.maxDistance);
+      this.cameraMoving=true;
+      this.requestFrame();
+    },{capture:true,passive:false});
     this.scene.add(new T.HemisphereLight(0xfff9ea,0x6c7662,2));
     const key=new T.DirectionalLight(0xffedcb,4);key.castShadow=true;key.shadow.mapSize.set(1024,1024);Object.assign(key.shadow.camera,{left:-7,right:7,top:7,bottom:-7,near:1,far:30});key.shadow.bias=-.001;key.shadow.normalBias=.035;this.scene.add(key);this.scene.add(key.target);this.keyLight=key;
     const rim=new T.DirectionalLight(0xd9e6e5,2.3);rim.position.set(6,6,-7);this.scene.add(rim);
     this.root=new T.Group();this.scene.add(this.root);this.surface=new T.Group();this.pieces=new T.Group();this.marks=new T.Group();this.particles=new T.Group();this.root.add(this.surface,this.pieces,this.marks,this.particles);
     this.materials=new Map();this.geometry=new Map();this.meshes=new Map();this.tweens=[];this.raf=0;this.active=true;this.layoutKey='';this.positionKey='';this.images={};this.n=8;this.kind='chess';
     this.raycaster=new T.Raycaster();this.pointer=new T.Vector2();
-    canvas.addEventListener('pointerdown',event=>{this.pointerStart={x:event.clientX,y:event.clientY,id:event.pointerId};});
-    canvas.addEventListener('pointerup',event=>{const start=this.pointerStart;this.pointerStart=null;if(!start||start.id!==event.pointerId||Math.hypot(event.clientX-start.x,event.clientY-start.y)>7)return;const rect=canvas.getBoundingClientRect();this.pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);this.raycaster.setFromCamera(this.pointer,this.camera);const hits=this.raycaster.intersectObjects([...this.pieces.children,...this.hitPlanes||[]],true);const hit=hits.find(h=>h.object.userData.cell);if(hit){const {r,c}=hit.object.userData.cell;this.onCell(r,c);}});
+    this.preview=new T.Group();
+    this.root.add(this.preview);
+    this.dragPlane=new T.Plane(new T.Vector3(0,1,0),-.68);
     canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();this.setActive(false);this.onFailure?.();});
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(host);
     for(const theme of ['terrain','world','jade','porcelain','ink','xiangqi-board']){const image=new Image();image.onload=()=>{this.images[theme]=image;if(this.theme===theme||(theme==='xiangqi-board'&&this.kind==='xiangqi')){this.layoutKey='';this.sync(this.lastState);}};image.src=`assets/${theme}.svg`;}
@@ -45,9 +65,67 @@ export class Board3D {
   get spacing(){return this.kind==='tiaoqi'?8/15:8/Math.max(this.n,this.columns||this.n);}
   position(r,c){const spacing=this.spacing;if(this.kind==='tiaoqi'){const {x,y}=tiaoqiXY(r,c);return {x:x*spacing,z:y*spacing};}return {x:(c-((this.columns||this.n)-1)/2)*spacing,z:(r-(this.n-1)/2)*spacing};}
   updateKeyLight(){if(!this.keyLight||!this.controls)return;const azimuth=this.controls.getAzimuthalAngle(),polar=T.MathUtils.degToRad(34),distance=14;this.keyLight.position.set(Math.sin(polar)*Math.sin(azimuth)*distance,Math.cos(polar)*distance,Math.sin(polar)*Math.cos(azimuth)*distance);this.keyLight.target.position.set(0,0,0);}
-  setCamera(angle,rotation){this.settingCamera=true;const distance=this.camera.position.distanceTo(this.controls.target)||17;const polar=T.MathUtils.degToRad(angle),azimuth=T.MathUtils.degToRad(rotation);this.camera.position.set(Math.sin(polar)*Math.sin(azimuth)*distance,Math.cos(polar)*distance+.3,Math.sin(polar)*Math.cos(azimuth)*distance);this.controls.update();this.settingCamera=false;this.draw();}
-  resize(){const size=this.host.clientWidth;if(!size)return;this.renderer.setSize(size,size,false);this.camera.aspect=1;this.camera.updateProjectionMatrix();this.draw();}
-  setActive(active){this.active=active;this.controls.enabled=active;if(!active){cancelAnimationFrame(this.raf);this.raf=0;this.resetEffects();}else{this.resize();this.draw();}}
+  stopCamera(){
+    if(!this.cameraMoving)return;
+    this.cameraMoving=false;
+    this.zoomTarget=null;
+    // Consume the remaining OrbitControls delta without moving the displayed pose.
+    this.settingCamera=true;
+    const pose=this.camera.position.clone();
+    this.controls.enableDamping=false;
+    this.controls.update();
+    this.camera.position.copy(pose);
+    this.controls.update();
+    this.controls.enableDamping=this.motion;
+    this.settingCamera=false;
+    this.updateKeyLight();
+  }
+  setMotion(enabled){
+    this.stopCamera();
+    this.motion=enabled;
+    this.controls.enableDamping=enabled;
+  }
+  setCamera(angle,rotation){
+    this.stopCamera();
+    this.settingCamera=true;
+    const offset=new T.Spherical(this.controls.getDistance()||17,T.MathUtils.degToRad(angle),T.MathUtils.degToRad(rotation));
+    this.camera.position.setFromSpherical(offset).add(this.controls.target);
+    this.controls.update();
+    this.updateKeyLight();
+    this.settingCamera=false;
+    this.requestFrame();
+  }
+  updateCamera(){
+    if(this.zoomTarget!=null){
+      const d=this.controls.getDistance(),gap=this.zoomTarget-d;
+      const done=!this.motion||Math.abs(gap)<.004;
+      this.camera.position.sub(this.controls.target).setLength(done?this.zoomTarget:d+gap*.19).add(this.controls.target);
+      if(done)this.zoomTarget=null;
+    }
+    const changed=this.controls.update();
+    this.cameraMoving=this.zoomTarget!=null||(this.motion&&changed);
+    this.updateKeyLight();
+    this.onOrbit?.(T.MathUtils.radToDeg(this.controls.getPolarAngle()),T.MathUtils.radToDeg(this.controls.getAzimuthalAngle()));
+  }
+  resize(){
+    const size=this.host.clientWidth;
+    if(!size||!this.active)return;
+    if(this.renderer.getSize(new T.Vector2()).width!==size)this.renderer.setSize(size,size,false);
+    this.requestFrame();
+  }
+  setActive(active){
+    active=active&&!document.hidden;
+    if(active===this.active)return;
+    this.active=active;
+    this.controls.enabled=active;
+    if(!active){
+      cancelAnimationFrame(this.raf);
+      this.raf=0;
+      this.stopCamera();
+      this.showPreview(null);
+      this.resetEffects();
+    }else this.resize();
+  }
   draw(){if(this.active&&!document.hidden)this.renderer.render(this.scene,this.camera);}
   texture(kind,theme){const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;const ctx=canvas.getContext('2d'),palette=boardThemes[theme]||boardThemes.classic;ctx.fillStyle=theme==='classic'&&kind==='reversi'?'#7d9270':palette.base;ctx.fillRect(0,0,1024,1024);if(this.images[theme])ctx.drawImage(this.images[theme],0,0,1024,1024);const n=this.n,step=1024/n;
     if(kind==='xiangqi'){if(theme!=='classic'){ctx.fillStyle='rgba(245,231,192,.28)';ctx.fillRect(0,0,1024,1024);}if(this.images['xiangqi-board'])ctx.drawImage(this.images['xiangqi-board'],0,0,1024,1024);}
@@ -102,14 +180,135 @@ export class Board3D {
     return group;
   }
   sync(state){if(!state)return;this.lastState=state;this.kind=state.kind;this.n=state.kind==='tiaoqi'?17:state.kind==='xiangqi'?10:state.kind==='jungle'?9:state.kind==='connect4'?6:state.kind==='go'?9:state.kind==='gomoku'?15:state.kind==='tictactoe'?3:8;this.columns=state.kind==='xiangqi'?9:state.kind==='jungle'||state.kind==='connect4'?7:this.n;this.theme=state.theme;const layout=`${state.kind}:${state.theme}`;if(this.layoutKey!==layout){this.layoutKey=layout;this.buildSurface();this.positionKey='';}
-    const positionKey=JSON.stringify(state.board);if(this.positionKey!==positionKey){this.tweens=[];this.clear(this.pieces);this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);this.meshes.clear();state.board.forEach((row,r)=>row.forEach((value,c)=>{if(!value)return;const group=this.makePiece(value.type||'',value.color||value);const p=this.position(r,c);group.position.set(p.x,.25,p.z);if(value.type==='n'&&value.color==='b')group.rotation.y=Math.PI;group.traverse(mesh=>{if(mesh.isMesh)mesh.userData.cell={r,c};});this.pieces.add(group);this.meshes.set(r+','+c,group);}));this.positionKey=positionKey;}
+    const positionKey=JSON.stringify(state.board);if(this.positionKey!==positionKey){this.tweens=[];this.clear(this.pieces);this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);this.meshes.clear();this.selectedKey=null;state.board.forEach((row,r)=>row.forEach((value,c)=>{if(!value)return;const group=this.makePiece(value.type||'',value.color||value);const p=this.position(r,c);group.position.set(p.x,.25,p.z);if(value.type==='n'&&value.color==='b')group.rotation.y=Math.PI;group.traverse(mesh=>{if(mesh.isMesh)mesh.userData.cell={r,c};});this.pieces.add(group);this.meshes.set(r+','+c,group);}));this.positionKey=positionKey;}
     this.clear(this.marks);for(const mark of state.marks||[]){const p=this.position(mark.r,mark.c),spacing=this.spacing;const color=mark.type==='selected'?'#edc777':mark.type==='legal'?'#c9824d':'#c6ad69';const ring=this.mesh(new T.RingGeometry(spacing*(this.kind==='xiangqi'?.40:.3),spacing*(this.kind==='xiangqi'?.47:.39),40),new T.MeshBasicMaterial({color,transparent:true,opacity:mark.type==='last'?.55:.95,side:T.DoubleSide,depthWrite:false}),this.marks,p.x,.255,p.z);ring.rotation.x=-Math.PI/2;ring.userData.disposeMaterial=true;ring.castShadow=false;}
-    this.draw();
+    const selected=this.kind==='xiangqi'&&state.marks.find(mark=>mark.type==='selected');
+    const key=selected?selected.r+','+selected.c:null;
+    if(this.selectedKey!==key){
+      for(const id of [this.selectedKey,key]){
+        const piece=this.meshes.get(id);
+        if(!piece||this.dragging===id)continue;
+        const from=piece.position.y,to=id===key?.35:.25;
+        this.tweens=this.tweens.filter(t=>t.piece!==piece);
+        const pos=this.position(...id.split(',').map(Number));
+        piece.position.set(pos.x,from,pos.z);
+        if(this.motion&&this.active)this.animate(130,t=>piece.position.y=from+(to-from)*ease(t),null,piece);
+        else piece.position.y=to;
+      }
+      this.selectedKey=key;
+    }
+    this.requestFrame();
   }
-  pick(event){const rect=this.renderer.domElement.getBoundingClientRect();this.pointer.set((event.clientX-rect.left)/rect.width*2-1,-(event.clientY-rect.top)/rect.height*2+1);this.raycaster.setFromCamera(this.pointer,this.camera);return this.raycaster.intersectObjects(this.hitPlanes||[],false)[0];}
-  animate(duration,update,done){const start=performance.now();this.tweens.push({start,duration,update,done});this.requestFrame();}
-  requestFrame(){if(this.raf||!this.active)return;this.raf=requestAnimationFrame(now=>{this.raf=0;const pending=[];for(const tween of this.tweens){const t=Math.min(1,(now-tween.start)/tween.duration);tween.update(t);if(t<1)pending.push(tween);else tween.done?.();}this.tweens=pending;this.draw();if(pending.length)this.requestFrame();});}
-  move(event,reduced=false){if(reduced)return;const key=event.r+','+event.c,p=this.position(event.r,event.c),piece=this.meshes.get(key);if(piece){const target=piece.position.clone(),start=event.from?squareRC(event.from):event.fromCell?[event.fromCell.r,event.fromCell.c]:null,origin=start?this.position(...start):p;this.animate(430,t=>{const progress=ease(t);piece.position.set(origin.x+(target.x-origin.x)*progress,target.y+Math.sin(Math.PI*t)*(start?.7:.55),origin.z+(target.z-origin.z)*progress);});}
+  aim(event){
+    const rect=this.renderer.domElement.getBoundingClientRect();
+    this.pointer.set((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
+    this.raycaster.setFromCamera(this.pointer,this.camera);
+  }
+  pick(event){
+    this.aim(event);
+    if(Math.abs(this.pointer.x)>1||Math.abs(this.pointer.y)>1)return null;
+    const moving=this.meshes.get(this.dragging);
+    const objects=this.kind==='gomoku'?this.hitPlanes||[]:this.pieces.children.filter(piece=>piece!==moving).concat(this.hitPlanes||[]);
+    return this.raycaster.intersectObjects(objects,true)[0]?.object.userData.cell??null;
+  }
+  showPreview(cell,player){
+    const style=cell?this.kind+':'+player:'';
+    if(style!==this.previewStyle){
+      this.clear(this.preview);
+      this.previewStyle=style;
+      if(cell&&this.kind==='gomoku'){
+        const stone=this.makePiece('',player);
+        const mesh=stone.children[0];
+        mesh.material=mesh.material.clone();
+        mesh.material.transparent=true;
+        mesh.material.depthWrite=false;
+        mesh.material.opacity=.54;
+        mesh.userData.disposeMaterial=true;
+        mesh.castShadow=false;
+        this.preview.add(stone);
+        const ink=new T.MeshBasicMaterial({color:'#a7452e',depthWrite:false});
+        for(let i=0;i<4;i++){
+          const tick=this.box(.11,.012,.026,ink,this.preview,.26*Math.cos(i*Math.PI/2),.022,.26*Math.sin(i*Math.PI/2));
+          tick.rotation.y=i*Math.PI/2;
+          tick.castShadow=false;
+          tick.userData.disposeMaterial=i===0;
+        }
+      }else if(cell){
+        const ring=this.mesh(new T.RingGeometry(.337,.404,48),new T.MeshBasicMaterial({color:'#a34021',side:T.DoubleSide}),this.preview,0,.026,0);
+        ring.rotation.x=-Math.PI/2;
+        ring.castShadow=false;
+        ring.userData.disposeMaterial=true;
+      }
+    }
+    if(cell){
+      const {x,z}=this.position(cell.r,cell.c);
+      this.preview.position.set(x,.25,z);
+    }
+    this.requestFrame();
+  }
+  dragPiece(key,event){
+    const piece=this.meshes.get(key);
+    if(this.dragging!==key){
+      this.dragging=key;
+      this.tweens=this.tweens.filter(t=>t.piece!==piece);
+    }
+    this.aim(event);
+    const hit=this.raycaster.ray.intersectPlane(this.dragPlane,new T.Vector3());
+    if(hit)piece.position.set(hit.x,.49,hit.z);
+    this.requestFrame();
+    return {x:piece.position.x,z:piece.position.z};
+  }
+  endDrag(returning){
+    const key=this.dragging,piece=this.meshes.get(key);
+    this.dragging=null;
+    if(!piece||!returning)return;
+    const origin=this.position(...key.split(',').map(Number));
+    const from=piece.position.clone(),to=new T.Vector3(origin.x,key===this.selectedKey?.35:.25,origin.z);
+    if(this.motion&&this.active)this.animate(175,t=>piece.position.lerpVectors(from,to,ease(t)),null,piece);
+    else piece.position.copy(to);
+    this.requestFrame();
+  }
+  animate(duration,update,done,piece){
+    if(!this.active||document.hidden)return;
+    update(0);
+    this.tweens.push({start:performance.now(),duration,update,done,piece});
+    this.requestFrame();
+  }
+  requestFrame(){
+    if(this.raf||this.inFrame||!this.active||document.hidden)return;
+    this.raf=requestAnimationFrame(now=>{
+      this.raf=0;
+      if(!this.active||document.hidden)return;
+      this.inFrame=true;
+      if(this.cameraMoving)this.updateCamera();
+      const running=this.tweens;
+      this.tweens=[];
+      for(const tween of running){
+        const t=T.MathUtils.clamp((now-tween.start)/tween.duration,0,1);
+        tween.update(t);
+        if(t<1)this.tweens.push(tween);else tween.done?.();
+      }
+      this.draw();
+      this.inFrame=false;
+      if(this.tweens.length||this.cameraMoving)this.requestFrame();
+    });
+  }
+  move(event,reduced=false){
+    if(reduced||!this.active)return;
+    if(event.pieceType){
+      const piece=this.meshes.get(event.r+','+event.c);
+      if(!piece)return;
+      const {duration,lift}=xiangqiMotion(event);
+      const start=event.drag||this.position(event.fromCell.r,event.fromCell.c);
+      const end=this.position(event.r,event.c),height=lift*this.spacing;
+      this.animate(duration,t=>{
+        const u=1-(1-t)**2;
+        const rise=event.drag?.24*(1-u):height*Math.sin(Math.PI*u);
+        piece.position.set(start.x+(end.x-start.x)*u,.25+rise,start.z+(end.z-start.z)*u);
+      },null,piece);
+      return;
+    }
+    const key=event.r+','+event.c,p=this.position(event.r,event.c),piece=this.meshes.get(key);if(piece){const target=piece.position.clone(),start=event.from?squareRC(event.from):event.fromCell?[event.fromCell.r,event.fromCell.c]:null,origin=start?this.position(...start):p;this.animate(430,t=>{const progress=ease(t);piece.position.set(origin.x+(target.x-origin.x)*progress,target.y+Math.sin(Math.PI*t)*(start?.7:.55),origin.z+(target.z-origin.z)*progress);});}
     if(event.capture||event.flips){this.burst(event.r,event.c,event.capture?36:14);this.shake(event.capture?1:.4);}
     for(const [index,cell] of (event.flipped||[]).entries()){const stone=this.meshes.get(cell.r+','+cell.c);if(stone)this.animate(480+index*30,t=>{stone.rotation.x=Math.PI*2*ease(t);stone.position.y=.25+Math.sin(Math.PI*t)*.4;});}
     if(event.castle){const r=event.r,fromC=event.c===6?7:0,toC=event.c===6?5:3,rook=this.meshes.get(r+','+toC);if(rook){const start=this.position(r,fromC),end=this.position(r,toC);this.animate(430,t=>{rook.position.x=start.x+(end.x-start.x)*ease(t);rook.position.y=.25+Math.sin(Math.PI*t)*.25;});}}
@@ -117,5 +316,5 @@ export class Board3D {
   shake(strength=1){this.animate(420,t=>{const decay=(1-t)**2;this.root.position.x=Math.sin(t*75)*.1*decay*strength;this.root.position.y=Math.sin(t*48)*.045*decay*strength;this.root.rotation.z=Math.sin(t*60)*.012*decay*strength;},()=>{this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);});}
   burst(r,c,count=32){const p=this.position(r,c);for(let i=0;i<count;i++){const angle=i/count*TAU,velocity=.7+Math.random()*1.3;const particle=this.mesh(this.geom('spark',()=>new T.OctahedronGeometry(.065)),this.material(i%3?'#d0a65d':'#eee6c2',.6,.3),this.particles,p.x,.45,p.z);this.animate(650+Math.random()*300,t=>{particle.position.set(p.x+Math.cos(angle)*velocity*t,.4+Math.sin(Math.PI*t)*(.7+velocity)-t*.3,p.z+Math.sin(angle)*velocity*t);particle.rotation.set(t*10,t*12,t*5);particle.scale.setScalar((1-t)*1.3);},()=>particle.removeFromParent());}}
   celebrate(){let i=0;for(const piece of this.meshes.values()){const delay=(i++%8)*35;this.animate(1200+delay,t=>{const phase=Math.max(0,(t*(1200+delay)-delay)/1200);piece.position.y=.25+Math.sin(phase*Math.PI*3)**2*(1-phase)*.5;},()=>{piece.position.y=.25;});}this.kind==='tiaoqi'?this.burst(8,8,45):this.burst(3,3,45);}
-  resetEffects(){this.tweens=[];this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);for(const [key,piece] of this.meshes){const [r,c]=key.split(',').map(Number),position=this.position(r,c);piece.position.set(position.x,.25,position.z);if(this.kind==='reversi')piece.rotation.x=0;}this.draw();}
+  resetEffects(){this.tweens=[];this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);for(const [key,piece] of this.meshes){const [r,c]=key.split(',').map(Number),position=this.position(r,c);piece.position.set(position.x,key===this.selectedKey?.35:.25,position.z);if(this.kind==='reversi')piece.rotation.x=0;}this.draw();}
 }
