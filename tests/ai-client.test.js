@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AiClient } from '../dist/ai-client.js';
+import { boardRules } from '../dist/game-rules.js';
 
 const request = { kind: 'chess', moves: ['e4'], puzzle: false, options: { level: 'casual' } };
 const nextTick = () => new Promise((resolve) => queueMicrotask(resolve));
@@ -282,12 +283,15 @@ test('messageerror and an error payload each fall back once', async () => {
 });
 
 test('cancel or a new search inside fallback does not deliver the failed search', async () => {
-  const cancelled = clientWith();
+  const cancelled = clientWith({ sendError: true });
   const cancelledSeen = [];
+  let fallbacks = 0;
   cancelled.client.search(request, () => {
+    fallbacks++;
     cancelled.client.cancel();
     return 'dropped';
   }, (move) => cancelledSeen.push(move));
+  assert.equal(fallbacks, 1);
   await nextTick();
   assert.deepEqual(cancelledSeen, []);
 
@@ -350,7 +354,8 @@ test('the worker restores a position, chooses a move, and reports search errors'
     await import('../dist/ai-worker.js');
     assert.equal(listeners.length, 1);
     assert.doesNotThrow(() => listeners[0]({ data: { requestId: 4, kind: 'tictactoe', moves: [], puzzle: false } }));
-    assert.deepEqual(posted[0], { requestId: 4, move: { r: 1, c: 1 } });
+    const expected = boardRules.tictactoe.choose(boardRules.tictactoe.restore([], false));
+    assert.deepEqual(posted[0], { requestId: 4, move: expected });
     assert.doesNotThrow(() => listeners[0]({ data: { requestId: 5, kind: 'missing', moves: [], puzzle: true } }));
     assert.equal(posted[1].requestId, 5);
     assert.equal(typeof posted[1].error, 'string');
