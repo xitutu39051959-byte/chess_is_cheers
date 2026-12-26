@@ -4,6 +4,28 @@ const inside=(r,c)=>Number.isInteger(r)&&Number.isInteger(c)&&r>=0&&r<10&&c>=0&&
 const palace=(r,c,color)=>c>=3&&c<=5&&(color===1?r>=7&&r<=9:r>=0&&r<=2);
 const clone=board=>board.map(row=>row.map(piece=>piece?{...piece}:null));
 
+// Resolve identical pieces on the position BEFORE the move, from the mover's side.
+export function xiangqiNotation(board,{fr,fc,r,c}){
+  const {type,color}=board[fr][fc],red=color===1;
+  const digit=n=>red?'〇一二三四五六七八九'[n]:String(n);
+  const file=col=>digit(red?9-col:col+1);
+  const name=XIANGQI_NAMES[color][type];
+  let origin=name+file(fc);
+  if(['r','c','h','p'].includes(type)){
+    const same=p=>p?.type===type&&p.color===color;
+    const rows=board.flatMap((row,i)=>same(row[fc])?[i]:[]);
+    if(!red)rows.reverse();
+    if(rows.length>1){
+      const i=rows.indexOf(fr);
+      const order=i===0?'前':i===rows.length-1?'后':rows.length===3?'中':digit(i+1);
+      const multi=type==='p'&&board[0].some((_,j)=>j!==fc&&board.filter(row=>same(row[j])).length>1);
+      origin=order+(multi?file(fc):name);
+    }
+  }
+  const direction=r===fr?'平':(r<fr)===red?'进':'退';
+  return origin+direction+(fc===c?digit(Math.abs(r-fr)):file(c));
+}
+
 export class Xiangqi {
   constructor(){
     this.board=Array.from({length:10},()=>Array(9).fill(null));
@@ -32,9 +54,10 @@ export class Xiangqi {
   move(fr,fc,r,c){
     if(!inside(fr,fc)||!inside(r,c)||this.winner!==null)return false;
     const move=this.legalMoves().find(m=>m.fr===fr&&m.fc===fc&&m.r===r&&m.c===c);if(!move)return false;
+    move.label=xiangqiNotation(this.board,move);
     this.snapshots.push({board:clone(this.board),turn:this.turn,winner:this.winner,reason:this.reason,halfMoves:this.halfMoves});
     this.board[r][c]=this.board[fr][fc];this.board[fr][fc]=null;this.turn=3-this.turn;this.halfMoves=move.captured?0:this.halfMoves+1;
-    move.fromCell={r:fr,c:fc};move.check=this.isInCheck();move.label=XIANGQI_NAMES[move.player][move.type]+' '+xiangqiCoordinate(fr,fc)+(move.captured?'×':'→')+xiangqiCoordinate(r,c)+(move.check?' 将军':'');this.history.push(move);this.positions.push(this.key());
+    move.fromCell={r:fr,c:fc};move.check=this.isInCheck();this.history.push(move);this.positions.push(this.key());
     if(!this.legalMoves().length){this.winner=move.player;this.reason=move.check?'将死':'困毙';}
     else if(!this.board.flat().some(p=>p&&['r','h','c','p'].includes(p.type))){this.winner=0;this.reason='双方均无进攻子力';}
     else if(this.halfMoves>=120){this.winner=0;this.reason='连续 120 手未吃子';}

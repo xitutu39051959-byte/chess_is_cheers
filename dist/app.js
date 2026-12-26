@@ -1,3 +1,5 @@
+import { gomokuView } from './gomoku-view.js';
+import { BoardSound } from './board-sound.js';
 import { boardThemes, recommendedThemes } from './themes.js';
 import { TutorialRoom } from './tutorials.js';
 import { puzzleGames, PuzzleRoom, puzzleArt } from './puzzles.js';
@@ -41,6 +43,7 @@ let storageAvailable=true;
 try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'null');if(saved&&typeof saved==='object'){store={...store,...saved,saves:saved.saves&&typeof saved.saves==='object'?saved.saves:{},archives:Array.isArray(saved.archives)?saved.archives.slice(0,30):[]};}}catch{storageAvailable=false;}
 let current=null,botTimer=null,session=0,toastTimer=null,dialogAction=null,promotionResolve=null;
 let audioContext=null,orbitTimer;
+const boardSound=new BoardSound();
 const ai=new AiClient();
 const touchView=matchMedia('(pointer: coarse), (any-pointer: coarse), (max-width: 900px)');
 function confirmEnabled(){return store.confirmStone??(touchView.matches||navigator.maxTouchPoints>0);}
@@ -87,7 +90,9 @@ function syncMotion(){
 }
 effects.reduced.addEventListener('change',()=>{syncMotion();stopEffects();});
 let scene3d=null,scenePromise=null,sceneFailed=false,victoryTimer=null,previewTimer=null,rubikScene=null,rubikPromise=null,lubanScene=null,lubanPromise=null;
-function syncScene(){if(!scene3d||!current||store.appearance.view!=='3d'||$('#play-view').hidden)return;const board=$('#board'),marks=[...board.querySelectorAll('.selected,.legal,.last-move,.winning')].map(cell=>({r:cell.dataset.square?8-Number(cell.dataset.square[1]):Number(cell.dataset.r),c:cell.dataset.square?cell.dataset.square.charCodeAt(0)-97:Number(cell.dataset.c),type:cell.classList.contains('selected')?'selected':cell.classList.contains('legal')?'legal':'last'}));scene3d.sync({kind:current.kind,theme:store.appearance.theme,board:current.kind==='chess'?current.engine.board():current.kind==='go'?goSceneBoard():current.engine.board,marks});}
+function syncScene(){if(!scene3d||!current||store.appearance.view!=='3d'||$('#play-view').hidden)return;const board=$('#board'),marks=[...board.querySelectorAll('.selected,.legal,.last-move,.winning')].map(cell=>({r:cell.dataset.square?8-Number(cell.dataset.square[1]):Number(cell.dataset.r),c:cell.dataset.square?cell.dataset.square.charCodeAt(0)-97:Number(cell.dataset.c),type:cell.classList.contains('selected')?'selected':cell.classList.contains('legal')?'legal':'last'}));const view=current.kind==='gomoku'?gomokuView(current.engine,current.reviewStep,store.showNumbers===true):null;
+  const checked=board.querySelector('.in-check');
+  scene3d.sync({view,check:checked?[+checked.dataset.r,+checked.dataset.c]:null,kind:current.kind,theme:store.appearance.theme,board:current.kind==='chess'?current.engine.board():current.kind==='go'?goSceneBoard():view?.board??current.engine.board,marks});}
 function onOrbit(angle,rotation){
   store.appearance.angle=Math.round(angle);
   store.appearance.rotation=rotation;
@@ -132,8 +137,15 @@ $('#dialog-close').addEventListener('click',closeDialog);
 $('#info-dialog').addEventListener('cancel',()=>{if(promotionResolve){promotionResolve(null);promotionResolve=null;}dialogAction=null;});
 $('#dialog-action').addEventListener('click',()=>{const callback=dialogAction;closeDialog();callback?.();});
 $('#info-dialog').addEventListener('click',e=>{if(e.target===$('#info-dialog')){const rect=e.target.getBoundingClientRect();if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)closeDialog();}});
-function playSound(kind='move'){if(!store.sound)return;try{audioContext??=new(window.AudioContext||window.webkitAudioContext)();audioContext.resume();const notes=kind==='victory'?[523,659,784,1047]:kind==='secret'?[784,988,1175]:kind==='capture'?[170,90]:[540];notes.forEach((frequency,i)=>{const time=audioContext.currentTime+i*.1,oscillator=audioContext.createOscillator(),gain=audioContext.createGain();oscillator.type=kind==='capture'?'triangle':'sine';oscillator.frequency.setValueAtTime(frequency,time);oscillator.frequency.exponentialRampToValueAtTime(kind==='move'?180:frequency*.95,time+.13);gain.gain.setValueAtTime(.07,time);gain.gain.exponentialRampToValueAtTime(.001,time+.22);oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(time);oscillator.stop(time+.23);});}catch{/* Audio is optional. */}}
-function updateSound(){const button=$('#sound-button');button.querySelector('span:last-child').textContent=`落子音效已${store.sound?'开':'关'}`;button.setAttribute('aria-pressed',String(store.sound));}
+function playSound(kind='move',event){
+  if(!store.sound)return;
+  if(kind!=='secret'&&['gomoku','xiangqi'].includes(current?.kind)){
+    const last=event||getMoves().at(-1);
+    boardSound.play(store.appearance.theme,kind,last?.c,current.engine.board[0].length);
+    return;
+  }
+  try{audioContext??=new(window.AudioContext||window.webkitAudioContext)();audioContext.resume();const notes=kind==='victory'?[523,659,784,1047]:kind==='secret'?[784,988,1175]:kind==='capture'?[170,90]:[540];notes.forEach((frequency,i)=>{const time=audioContext.currentTime+i*.1,oscillator=audioContext.createOscillator(),gain=audioContext.createGain();oscillator.type=kind==='capture'?'triangle':'sine';oscillator.frequency.setValueAtTime(frequency,time);oscillator.frequency.exponentialRampToValueAtTime(kind==='move'?180:frequency*.95,time+.13);gain.gain.setValueAtTime(.07,time);gain.gain.exponentialRampToValueAtTime(.001,time+.22);oscillator.connect(gain);gain.connect(audioContext.destination);oscillator.start(time);oscillator.stop(time+.23);});}catch{/* Audio is optional. */}}
+function updateSound(){if(!store.sound)boardSound.mute();const button=$('#sound-button');button.querySelector('span:last-child').textContent=`落子音效已${store.sound?'开':'关'}`;button.setAttribute('aria-pressed',String(store.sound));}
 $('#sound-button').addEventListener('click',()=>{store.sound=!store.sound;persist();updateSound();duelRoom.syncSound(!!store.sound);playSound();toast(`落子音效已${store.sound?'开启':'关闭'}`);});
 $('#about-button').addEventListener('click',()=>showDialog('给好棋，留一点时间。','<p>弈间 · Chess & Cheers，是一个安静、轻盈的棋类空间。我们相信，好的对弈从好奇开始，也可以在一杯茶的时间里发生。</p><p>九种棋类支持本地双人与休闲人机；另有三阶魔方、鲁班锁，以及华容道、推箱子、七巧板、数织、数独和河内塔。棋谱只保存在当前浏览器；清除浏览器数据会移除记录，可提前导出留存。</p><p>当前版本无需登录，不提供远程联机。国际象棋规则由 chess.js 1.4.0 驱动。</p>'));
 
@@ -197,6 +209,32 @@ function winner(){return boardRules[current.kind].winner(current.engine);}
 function serialize(){return {kind:current.kind,mode:current.mode,puzzle:current.puzzle,aiLevel:current.aiLevel,moves:savedMoves(current.kind,current.engine),startedAt:current.startedAt,updatedAt:Date.now(),recordId:current.recordId,archived:current.archived,result:winner()};}
 function saveCurrent(){if(!current||current.puzzle||current.endgame)return;const finished=winner()!==null;if(finished&&!current.archived){current.archived=true;store.archives.unshift(serialize());store.archives=store.archives.slice(0,30);}store.saves[current.kind]=serialize();persist();}
 function colorName(player){return boardRules[current.kind].sides[player-1];}
+function reviewing(){return current?.kind==='gomoku'&&current.reviewStep!=null;}
+function updateReview(moves){
+  const panel=$('#gomoku-controls');
+  panel.hidden=current.kind!=='gomoku';
+  if(panel.hidden)return;
+  const step=current.reviewStep??moves.length;
+  $('#stone-numbers').checked=store.showNumbers===true;
+  $('#review-position').textContent=reviewing()?`复盘 · ${step} / ${moves.length} 手`:`当前 · ${step} 手`;
+  for(const button of panel.querySelectorAll('[data-review]')){
+    button.disabled=button.dataset.review==='prev'?step===0:!reviewing();
+  }
+}
+$('#stone-numbers').addEventListener('change',event=>{
+  store.showNumbers=event.target.checked;
+  persist();
+  renderBoard();
+});
+$('#gomoku-controls').addEventListener('click',event=>{
+  const action=event.target.closest('[data-review]')?.dataset.review;
+  if(!action||current?.kind!=='gomoku')return;
+  const total=getMoves().length;
+  const step=action==='live'?total:(current.reviewStep??total)+(action==='prev'?-1:1);
+  cancelBot();
+  current.reviewStep=step<total?Math.max(0,step):null;
+  if(!scheduleBot())renderGame();
+});
 function renderGame(){
   updateConfirm();
   $('.thinking-badge').hidden=!current.thinking;
@@ -218,10 +256,22 @@ function renderGame(){
   else if(current.kind==='reversi'){const [b,w]=current.engine.score();hint=`黑 ${b} : ${w} 白 · ${moves.at(-1)?.pass?'对方无合法落点，自动跳过。':'落在小圆点处，翻转对方棋子。'}`;}
   else if(current.kind==='chess'&&current.engine.isCheck())hint='将军！请保护你的国王。';
   else if(current.puzzle)hint='白方先行 · 找到一步将死黑王的走法';
-  $('#game-status').textContent=status;$('#game-hint').textContent=hint;$('#move-count').textContent=moves.length+' 手';$('#undo-button').disabled=!moves.length;$('#export-button').disabled=!moves.length;$('#export-button').hidden=!!endgame;$('.game-actions').hidden=study;$('.board-zoom-control').hidden=!!endgame;
+  updateReview(moves);
+  if(reviewing()){
+    status='复盘 · 第 '+current.reviewStep+' 手';
+    hint='只读查看，回到最新手后可继续对局。';
+    $('#player-name').textContent=status;
+    $('#player-desc').textContent=hint;
+  }
+  $('#game-status').textContent=status;$('#game-hint').textContent=hint;$('#move-count').textContent=moves.length+' 手';$('#undo-button').disabled=!moves.length||reviewing();$('#export-button').disabled=!moves.length;$('#export-button').hidden=!!endgame;$('.game-actions').hidden=study;$('.board-zoom-control').hidden=!!endgame;
   $('.autosave-note').innerHTML=icon('check')+(endgame?'残局研习 · 不写入棋谱存档':current.puzzle?'每日棋题 · 完成状态保存在此浏览器':storageAvailable?'自动保存进度，随时回来接着下。':'当前无法自动保存，请导出棋谱。');
   $('#move-history').innerHTML=moves.length?Array.from({length:Math.ceil(moves.length/2)},(_,i)=>`<div class="move-row"><span>${i+1}.</span><span>${moves[2*i].label}</span><span>${moves[2*i+1]?.label||'—'}</span></div>`).join(''):'<div class="empty-moves">故事，从你的第一步开始。</div>';
-  $('#move-history').scrollTop=$('#move-history').scrollHeight;renderBoard();renderEndgame();renderGoPanel();applyAppearance();
+  const history=$('#move-history');
+  if(reviewing()){
+    const i=current.reviewStep-1,row=history.children[Math.floor(i/2)];
+    if(row)row.children[1+i%2].classList.add('review-current');
+    history.scrollTop=row?row.offsetTop-history.firstElementChild.offsetTop:0;
+  }else history.scrollTop=history.scrollHeight;renderBoard();renderEndgame();renderGoPanel();applyAppearance();
 }
 function goMarks(){const engine=current.engine;if(engine.phase==='play'){current.goDead=null;return null;}current.goDead=engine.phase==='over'?new Set(engine.finalDead.map(([r,c])=>r+','+c)):current.goDead||new Set(estimateDead(engine).map(([r,c])=>r+','+c));return {dead:current.goDead,score:engine.score([...current.goDead].map(key=>key.split(',').map(Number)))};}
 function goSceneBoard(){const marks=goMarks();if(!marks)return current.engine.board;return current.engine.board.map((row,r)=>row.map((value,c)=>value?(marks.dead.has(r+','+c)?{type:'dead',color:value}:value):marks.score.territory[r][c]?{type:'terr',color:marks.score.territory[r][c]}:0));}
@@ -240,7 +290,7 @@ function renderEndgame(){const panel=$('#endgame-panel'),state=current.endgame;p
 }
 function reviewEndgameMove(played){const state=current.endgame;if(played.player!==1)return;state.hint=null;const before=state.distance,result=winner();if(result===1){state.note={tone:'good',title:'漂亮，'+current.engine.reason+'！',text:'这就是单车胜双士的收束。可以切回「主线讲解」对照思路。'};return;}if(result!==null){state.note={tone:'bad',title:'这局走成了和棋',text:current.engine.reason+'。悔棋后换一条路，别让局面循环。'};return;}const after=endgameLib.blackDistance(current.engine);if(after===null)state.note={tone:'bad',title:'这一步丢了车',text:'黑方可以直接吃车，胜势就没了。悔棋再想想。'};else if(after===before-1)state.note={tone:'good',title:'好棋，这是最快的走法',text:endgameDistanceText(after)+'。'};else state.note={tone:'warn',title:'仍然必胜，但不是最快',text:`这步之后${endgameDistanceText(after)}，最快的走法只需再走 ${before-1} 步。`};}
 function syncEndgame(){const state=current?.endgame;if(state&&current.engine.turn===1&&current.engine.winner===null)state.distance=endgameLib.redDistance(current.engine);}
-function setEndgameStep(target){const state=current.endgame,line=endgameLib.ENDGAME.line,step=Math.max(0,Math.min(line.length,target));if(step===state.step)return;stopEffects();const forward=step===state.step+1;let played=null;if(step<state.step)for(let i=state.step;i>step;i--)current.engine.undo();else for(let i=state.step;i<step;i++){const m=line[i];played=current.engine.move(m.fr,m.fc,m.r,m.c);}state.step=step;current.selected=null;renderGame();if(forward&&played){const event=moveEvent('xiangqi',played);playSound(event.capture?'capture':'move');effects.move(event,store.appearance.view==='3d');scene3d?.move(event,!effects.motion);}}
+function setEndgameStep(target){const state=current.endgame,line=endgameLib.ENDGAME.line,step=Math.max(0,Math.min(line.length,target));if(step===state.step)return;stopEffects();const forward=step===state.step+1;let played=null;if(step<state.step)for(let i=state.step;i>step;i--)current.engine.undo();else for(let i=state.step;i<step;i++){const m=line[i];played=current.engine.move(m.fr,m.fc,m.r,m.c);}state.step=step;current.selected=null;renderGame();if(forward&&played){const event=moveEvent('xiangqi',played);playSound(event.capture?'capture':'move',event);if(event.check)playSound('check',event);effects.move(event,store.appearance.view==='3d');scene3d?.move(event,!effects.motion);}}
 function setEndgameView(view){const state=current?.endgame;if(!state||state.view===view)return;cancelBot();if(view==='study'){const fresh=newEndgame('study');current=newState('xiangqi','ai',false,fresh);}else{state.view='practice';state.note=null;state.hint=null;if(winner()!==null){current=newState('xiangqi','ai',false,newEndgame('practice'));}syncEndgame();}renderGame();scheduleBot();}
 function syncBoardZoom(){const zoom=current?.endgame?1:store.appearance.zoom,stage=$('#board-stage'),section=stage.closest('.board-section'),stack=zoom>=1.25&&window.innerWidth>900;stage.dataset.zoomed=String(stack);stage.style.width=`${Math.round(zoom*(window.innerWidth<=900?100:stack?60:100))}%`;section.classList.toggle('board-zoomed',stack);$('#board-zoom').value=Math.round(zoom*100);$('#zoom-output').textContent=zoom.toFixed(2).replace(/\.?0+$/,'')+'×';}
 function setThemeGroup(group){document.querySelectorAll('[data-theme-family]').forEach(b=>b.hidden=b.dataset.themeFamily!==group);document.querySelectorAll('[data-theme-group]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.themeGroup===group)));}
@@ -254,10 +304,13 @@ window.addEventListener('resize',syncBoardZoom);
 $('#board-angle').addEventListener('input',event=>{store.appearance.angle=Number(event.target.value);scene3d?.setCamera(store.appearance.angle,store.appearance.rotation);applyAppearance();persist();});
 $('#rotate-board').addEventListener('click',()=>{store.appearance.rotation=(store.appearance.rotation+90)%360;scene3d?.setCamera(store.appearance.angle,store.appearance.rotation);applyAppearance();persist();});
 const pieceNames={p:'兵',r:'车',n:'马',b:'象',q:'后',k:'王'};
-function renderBoard(){input.clearPreview();const board=$('#board'),kind=current.kind;$('#board-stage').dataset.kind=kind;$('#board-frame').className='board-frame '+kind;board.className='game-board '+(kind==='tictactoe'?'ttt':kind)+'-board';const last=getMoves().at(-1);const locked=current.thinking||current.endgame?.view==='study'||winner()!==null||(current.mode==='ai'&&getTurn()===2&&!current.puzzle);
+function renderBoard(){input.clearPreview();const board=$('#board'),kind=current.kind;$('#board-stage').dataset.kind=kind;$('#board-frame').className='board-frame '+kind;board.className='game-board '+(kind==='tictactoe'?'ttt':kind)+'-board';const view=kind==='gomoku'?gomokuView(current.engine,current.reviewStep,store.showNumbers===true):null;
+  const last=view?view.last:getMoves().at(-1);
+  const locked=reviewing()||current.thinking||current.endgame?.view==='study'||winner()!==null||(current.mode==='ai'&&getTurn()===2&&!current.puzzle);
   if(kind==='xiangqi'){
+    const checked=current.engine.isInCheck();
     const selected=current.selected?current.selected.split(',').map(Number):null,legal=selected?current.engine.legalMoves().filter(m=>m.fr===selected[0]&&m.fc===selected[1]):[];
-    board.innerHTML=current.engine.board.map((row,r)=>row.map((piece,c)=>{const isSelected=current.selected===r+','+c,isLegal=legal.some(m=>m.r===r&&m.c===c),isLast=last&&((last.r===r&&last.c===c)||(last.fr===r&&last.fc===c));return `<button class="board-cell ${!locked&&piece?.color===current.engine.turn?'movable':''} ${isSelected?'selected':''} ${isLegal?'legal':''} ${isLast?'last-move':''}" data-r="${r}" data-c="${c}" ${locked?'disabled':''} aria-label="${xiangqiCoordinate(r,c)}${piece?' '+(piece.color===1?'红':'黑')+XIANGQI_NAMES[piece.color][piece.type]:' 空位'}${isLegal?' 可落子':''}" aria-pressed="${isSelected}">${piece?`<span class="xiangqi-piece ${piece.color===1?'red':'black'}">${XIANGQI_NAMES[piece.color][piece.type]}</span>`:''}</button>`;}).join('')).join('');
+    board.innerHTML=current.engine.board.map((row,r)=>row.map((piece,c)=>{const isSelected=current.selected===r+','+c,isLegal=legal.some(m=>m.r===r&&m.c===c),isLast=last&&((last.r===r&&last.c===c)||(last.fr===r&&last.fc===c));return `<button class="board-cell ${checked&&piece?.type==='k'&&piece.color===current.engine.turn?'in-check':''} ${!locked&&piece?.color===current.engine.turn?'movable':''} ${isSelected?'selected':''} ${isLegal?'legal':''} ${isLast?'last-move':''}" data-r="${r}" data-c="${c}" ${locked?'disabled':''} aria-label="${xiangqiCoordinate(r,c)}${piece?' '+(piece.color===1?'红':'黑')+XIANGQI_NAMES[piece.color][piece.type]:' 空位'}${isLegal?' 可落子':''}" aria-pressed="${isSelected}">${piece?`<span class="xiangqi-piece ${piece.color===1?'red':'black'}">${XIANGQI_NAMES[piece.color][piece.type]}</span>`:''}</button>`;}).join('')).join('');
   }else if(kind==='go'){
     const marks=goMarks(),playing=current.engine.phase==='play';
     board.innerHTML=current.engine.board.map((row,r)=>row.map((value,c)=>{const isLast=last&&last.r===r&&last.c===c,star=GO_STARS.some(([a,b])=>a===r&&b===c),dead=marks?.dead.has(r+','+c),owner=!value&&marks?marks.score.territory[r][c]:0,edges=`${c===0?'go-l':''} ${c===GO_SIZE-1?'go-r':''} ${r===0?'go-t':''} ${r===GO_SIZE-1?'go-b':''}`,canTap=playing?!value:current.mode==='local'&&!!value;return `<button class="board-cell ${edges} ${isLast?'last-move':''} ${star?'star':''} ${owner?'go-terr go-terr-'+owner:''}" data-r="${r}" data-c="${c}" ${locked||!canTap?'disabled':''} aria-label="${goCoordinate(r,c)} ${value?colorName(value)+(dead?' 死子':''):owner?colorName(owner)+'地盘':'空位'}">${value?`<span class="stone ${value===1?'black':'white'} ${dead?'dead':''}"></span>`:''}</button>`;}).join('')).join('');
@@ -275,13 +328,18 @@ function renderBoard(){input.clearPreview();const board=$('#board'),kind=current
     board.innerHTML=current.engine.board().map((row,r)=>row.map((piece,c)=>{const square='abcdefgh'[c]+(8-r),dark=(r+c)%2;return `<button class="board-cell ${dark?'dark':''} ${current.selected===square?'selected':''} ${legal.includes(square)?'legal':''} ${last&&(last.to===square||last.from===square)?'last-move':''}" data-square="${square}" ${locked?'disabled':''} aria-label="${square}${piece?' '+(piece.color==='w'?'白':'黑')+pieceNames[piece.type]:''}${legal.includes(square)?' 可落子':''}" aria-pressed="${current.selected===square}">${piece?pieceSVG(piece.type,piece.color):''}${c===0||r===7?`<span class="square-label">${c===0?8-r:''}${r===7?'abcdefgh'[c]:''}</span>`:''}</button>`;}).join('')).join('');
   }else{
     const legal=kind==='reversi'?current.engine.legalMoves().map(m=>m.r+','+m.c):[];
-    board.innerHTML=current.engine.board.map((row,r)=>row.map((value,c)=>{const isLast=last&&last.r===r&&last.c===c;const star=kind==='gomoku'&&[3,7,11].includes(r)&&[3,7,11].includes(c);const content=kind==='tictactoe'?(value===1?'×':value===2?'○':''):value?`<span class="stone ${value===1?'black':'white'}"></span>`:'';const winning=current.engine.winning.some(([wr,wc])=>wr===r&&wc===c);return `<button class="board-cell ${isLast?'last-move':''} ${star?'star':''} ${legal.includes(r+','+c)?'legal':''} ${value===2?'o':''} ${winning?'winning':''}" data-r="${r}" data-c="${c}" ${locked||value?'disabled':''} aria-label="${coordinate(r,c,current.engine.size)} ${value?colorName(value):'空位'}${legal.includes(r+','+c)?' 可落子':''}">${content}</button>`;}).join('')).join('');
+    board.innerHTML=(view?.board??current.engine.board).map((row,r)=>row.map((value,c)=>{const isLast=last&&last.r===r&&last.c===c;const star=kind==='gomoku'&&[3,7,11].includes(r)&&[3,7,11].includes(c);const content=kind==='tictactoe'?(value===1?'×':value===2?'○':''):value?`<span class="stone ${value===1?'black':'white'}">${view?.numbers[r+','+c]??''}</span>`:'';const winning=(view?.winning??current.engine.winning).some(([wr,wc])=>wr===r&&wc===c);return `<button class="board-cell ${isLast?'last-move':''} ${star?'star':''} ${legal.includes(r+','+c)?'legal':''} ${value===2?'o':''} ${winning?'winning':''}" data-r="${r}" data-c="${c}" ${locked||value?'disabled':''} aria-label="${coordinate(r,c,current.engine.size)} ${value?colorName(value):'空位'}${legal.includes(r+','+c)?' 可落子':''}">${content}</button>`;}).join('')).join('');
+  }
+  if(view?.winning.length){
+    view.winning.forEach(([r,c],i)=>board.children[r*15+c].style.setProperty('--shine',(160+130*i)+'ms'));
+    const points=view.winning.map(([r,c])=>[c+.5,r+.5].join(',')).join(' ');
+    board.insertAdjacentHTML('beforeend',`<svg class="five-line" aria-hidden="true" viewBox="0 0 15 15"><polyline points="${points}" pathLength="1"/></svg>`);
   }
   syncScene();
 }
 async function promotionChoice(){return new Promise(resolve=>{promotionResolve=resolve;showDialog('兵抵达彼岸，选择升变。','<p>选择你希望升变的棋子：</p><div style="display:flex;gap:10px">'+[['q','后'],['r','车'],['b','象'],['n','马']].map(([type,name])=>`<button class="button secondary" data-promotion="${type}">${name}</button>`).join('')+'</div>','取消');$('#dialog-body').querySelectorAll('[data-promotion]').forEach(button=>button.addEventListener('click',()=>{promotionResolve=null;resolve(button.dataset.promotion);closeDialog();}));});}
 async function activateCell(cell,pointerType,scene){
-  if(!cell||!cell.isConnected||cell.disabled||!current||current.thinking||winner()!==null)return;
+  if(reviewing()||!cell||!cell.isConnected||cell.disabled||!current||current.thinking||winner()!==null)return;
   if(current.kind==='gomoku'&&(pointerType==='touch'||pointerType==='pen')&&confirmEnabled()&&!input.confirm(cell,scene))return;
   input.clearPreview();
   if(current.kind==='go'&&current.engine.phase==='scoring'){
@@ -304,9 +362,9 @@ async function activateCell(cell,pointerType,scene){
     }else if(piece&&piece.color===turn){current.selected=square;renderBoard();}else{current.selected=null;renderBoard();}
   }else{const played=current.engine.move(Number(cell.dataset.r),Number(cell.dataset.c));if(played)afterMove(played);else toast(current.engine.illegalText?.(Number(cell.dataset.r),Number(cell.dataset.c))||'这里不能落子，请选择标记的空位。');}
 }
-function afterMove(played,drag){if(current.endgame){reviewEndgameMove(played);syncEndgame();}const event=moveEvent(current.kind,played);if(drag)event.drag=drag;playSound(event?.capture?'capture':'move');if(played?.pass)toast(colorName(played.player)+'停了一手。');saveCurrent();if(!scheduleBot())renderGame();effects.move(event,store.appearance.view==='3d');if(event&&store.appearance.view==='3d')scene3d?.move(event,!effects.motion);if(winner()!==null){const active=session;victoryTimer=setTimeout(()=>{if(active===session&&!$('#play-view').hidden)showVictory();},effects.motion?750:0);}}
+function afterMove(played,drag){if(current.endgame){reviewEndgameMove(played);syncEndgame();}const event=moveEvent(current.kind,played);if(drag)event.drag=drag;playSound(event?.capture?'capture':'move',event);if(event?.check)playSound('check',event);if(played?.pass)toast(colorName(played.player)+'停了一手。');saveCurrent();if(!scheduleBot())renderGame();effects.move(event,store.appearance.view==='3d');if(event&&store.appearance.view==='3d')scene3d?.move(event,!effects.motion);if(winner()!==null){const active=session;victoryTimer=setTimeout(()=>{if(active===session&&!$('#play-view').hidden)showVictory();},effects.motion?(current.kind==='gomoku'?1100:750):0);}}
 function scheduleBot(){
-  if(!current||current.thinking||current.engine.phase==='scoring'||current.puzzle||
+  if(!current||reviewing()||current.thinking||current.engine.phase==='scoring'||current.puzzle||
     current.endgame?.view==='study'||current.mode!=='ai'||getTurn()!==2||winner()!==null||
     tutorialRoom.dialog.open||$('#play-view').hidden)return false;
   const activeSession=session,state=current,rules=boardRules[state.kind];
@@ -341,7 +399,7 @@ function pauseForRestart(){
     if(current===state&&session===paused)scheduleBot();
   },{once:true});
 }
-$('#undo-button').addEventListener('click',()=>{if(!current||!getMoves().length)return;cancelBot();const engine=current.engine;engine.undo();if(current.mode==='ai'&&!current.puzzle)while(getMoves().length&&getTurn()===2)engine.undo();current.selected=null;current.archived=false;current.recordId=crypto.randomUUID();if(current.endgame){current.endgame.note=null;current.endgame.hint=null;syncEndgame();}saveCurrent();renderGame();toast('已回到你落子之前。');});
+$('#undo-button').addEventListener('click',()=>{if(!current||reviewing()||!getMoves().length)return;cancelBot();const engine=current.engine;engine.undo();if(current.mode==='ai'&&!current.puzzle)while(getMoves().length&&getTurn()===2)engine.undo();current.selected=null;current.archived=false;current.recordId=crypto.randomUUID();if(current.endgame){current.endgame.note=null;current.endgame.hint=null;syncEndgame();}saveCurrent();renderGame();toast('已回到你落子之前。');});
 function replaceGame(mode=current.mode){cancelBot();const {kind,puzzle,endgame,aiLevel}=current;current=newState(kind,mode,puzzle,endgame&&newEndgame(endgame.view),aiLevel);syncEndgame();saveCurrent();renderGame();}
 $('#restart-button').addEventListener('click',()=>{if(!getMoves().length){toast('新棋局已经准备好了。');return;}pauseForRestart();showDialog('再开一局？','<p>本局进行中的落子记录会被新的棋局替换。你可以先取消并导出棋谱。</p>','重新开局',()=>replaceGame());});
 document.querySelectorAll('[data-mode]').forEach(button=>button.addEventListener('click',()=>{const mode=button.dataset.mode;if(!current||current.mode===mode)return;const change=()=>replaceGame(mode);if(getMoves().length){pauseForRestart();showDialog('切换对弈模式？','<p>切换模式会开启新棋局。本局如需留存，请先取消并导出棋谱。</p>','切换并开局',change);}else change();}));

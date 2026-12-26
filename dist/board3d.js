@@ -47,6 +47,8 @@ export class Board3D {
     this.root=new T.Group();this.scene.add(this.root);this.surface=new T.Group();this.pieces=new T.Group();this.marks=new T.Group();this.particles=new T.Group();this.root.add(this.surface,this.pieces,this.marks,this.particles);
     this.materials=new Map();this.geometry=new Map();this.meshes=new Map();this.tweens=[];this.raf=0;this.active=true;this.layoutKey='';this.positionKey='';this.images={};this.n=8;this.kind='chess';
     this.raycaster=new T.Raycaster();this.pointer=new T.Vector2();
+    this.accents=new T.Group();
+    this.root.add(this.accents);
     this.preview=new T.Group();
     this.root.add(this.preview);
     this.dragPlane=new T.Plane(new T.Vector3(0,1,0),-.68);
@@ -92,6 +94,7 @@ export class Board3D {
     this.camera.position.setFromSpherical(offset).add(this.controls.target);
     this.controls.update();
     this.updateKeyLight();
+    this.frameBoard();
     this.settingCamera=false;
     this.requestFrame();
   }
@@ -105,12 +108,15 @@ export class Board3D {
     const changed=this.controls.update();
     this.cameraMoving=this.zoomTarget!=null||(this.motion&&changed);
     this.updateKeyLight();
+    this.frameBoard();
     this.onOrbit?.(T.MathUtils.radToDeg(this.controls.getPolarAngle()),T.MathUtils.radToDeg(this.controls.getAzimuthalAngle()));
   }
   resize(){
-    const size=this.host.clientWidth;
-    if(!size||!this.active)return;
-    if(this.renderer.getSize(new T.Vector2()).width!==size)this.renderer.setSize(size,size,false);
+    const w=this.host.clientWidth,h=this.host.clientHeight;
+    if(!w||!h||!this.active)return;
+    const size=this.renderer.getSize(new T.Vector2());
+    if(size.x!==w||size.y!==h)this.renderer.setSize(w,h,false);
+    this.frameBoard();
     this.requestFrame();
   }
   setActive(active){
@@ -126,14 +132,42 @@ export class Board3D {
       this.resetEffects();
     }else this.resize();
   }
+  // Fit the projected rim at the default distance. Wheel zoom stays independent.
+  frameBoard(){
+    const size=this.renderer.getSize(new T.Vector2());
+    const {x:w,y:h}=size,camera=this.camera;
+    if(!w||!h)return;
+    if(!this.columns||!['gomoku','xiangqi'].includes(this.kind)){
+      camera.zoom=1;
+      camera.aspect=w/h;
+      camera.clearViewOffset();
+      return;
+    }
+    const bounds=new T.Box2(),inverse=camera.quaternion.clone().invert();
+    const halfWidth=this.columns*this.spacing/2+.5;
+    for(const x of [-halfWidth,halfWidth])for(const z of [-4.5,4.5])for(const y of [-.45,.46]){
+      const point=new T.Vector3(x,y,z).sub(this.controls.target).applyQuaternion(inverse);
+      const halfHeight=(19.5-point.z)*Math.tan(T.MathUtils.degToRad(camera.fov/2));
+      bounds.expandByPoint(new T.Vector2(point.x*h/(w*halfHeight),point.y/halfHeight));
+    }
+    const center=bounds.getCenter(new T.Vector2()),span=bounds.getSize(new T.Vector2());
+    camera.zoom=Math.min(1.8,1.89/span.x,1.83/span.y);
+    camera.setViewOffset(w,h,center.x*camera.zoom*w/2,(.035-center.y*camera.zoom)*h/2,w,h);
+  }
   draw(){if(this.active&&!document.hidden)this.renderer.render(this.scene,this.camera);}
   texture(kind,theme){const canvas=document.createElement('canvas');canvas.width=canvas.height=1024;const ctx=canvas.getContext('2d'),palette=boardThemes[theme]||boardThemes.classic;ctx.fillStyle=theme==='classic'&&kind==='reversi'?'#7d9270':palette.base;ctx.fillRect(0,0,1024,1024);if(this.images[theme])ctx.drawImage(this.images[theme],0,0,1024,1024);const n=this.n,step=1024/n;
-    if(kind==='xiangqi'){if(theme!=='classic'){ctx.fillStyle='rgba(245,231,192,.28)';ctx.fillRect(0,0,1024,1024);}if(this.images['xiangqi-board'])ctx.drawImage(this.images['xiangqi-board'],0,0,1024,1024);}
+    if(kind==='xiangqi'){if(theme!=='classic'){ctx.fillStyle='rgba(245,231,192,.28)';ctx.fillRect(0,0,1024,1024);}if(this.images['xiangqi-board']){
+      canvas.height=1500;canvas.width=1350;
+      ctx.fillStyle=palette.base;ctx.fillRect(0,0,1350,1500);
+      if(this.images[theme])ctx.drawImage(this.images[theme],0,0,1350,1500);
+      ctx.fillStyle='rgba(248,223,174,.31)';ctx.fillRect(0,0,1350,1500);
+      ctx.drawImage(this.images['xiangqi-board'],0,0,1350,1500);
+    }}
     else if(kind==='connect4'){const stepX=1024/this.columns;ctx.fillStyle='rgba(61,51,36,.26)';for(let r=0;r<n;r++)for(let c=0;c<this.columns;c++){ctx.beginPath();ctx.ellipse((c+.5)*stepX,(r+.5)*step,stepX*.42,step*.42,0,0,TAU);ctx.fill();}}
     else if(kind==='jungle'){const stepX=1024/this.columns;ctx.strokeStyle=palette.line;ctx.lineWidth=1.4;for(let r=0;r<n;r++)for(let c=0;c<this.columns;c++){const trap=trapOwner(r,c),den=denOwner(r,c);if(isWater(r,c)||trap||den){ctx.fillStyle=isWater(r,c)?'rgba(84,140,168,.62)':den?'rgba(164,67,47,.34)':'rgba(176,105,74,.24)';ctx.fillRect(c*stepX,r*step,stepX,step);}ctx.strokeRect(c*stepX,r*step,stepX,step);if(trap||den){ctx.save();ctx.translate((c+.5)*stepX,(r+.5)*step);ctx.scale(stepX/step,1);ctx.fillStyle=den?'#8f3a28':'#8a5a3f';ctx.font='bold 48px "Noto Serif SC","Songti SC",serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(den?'穴':'陷',0,2);ctx.restore();}}}
     else if(kind==='tiaoqi'){const at=(r,c)=>{const p=this.position(r,c);return [(p.x+4)*128,(p.z+4)*128];};ctx.strokeStyle=palette.line;ctx.lineWidth=2;ctx.beginPath();for(const [a,b,c,d] of TIAOQI_EDGES){ctx.moveTo(...at(a,b));ctx.lineTo(...at(c,d));}ctx.stroke();for(const [r,c] of TIAOQI_HOLES){const owner=homeOwner(r,c);ctx.fillStyle=owner===1?'#a63c27aa':owner===2?'#2f5f80aa':'#6d5e43aa';ctx.beginPath();ctx.arc(...at(r,c),13,0,TAU);ctx.fill();}}
     else if(kind==='chess'){for(let r=0;r<n;r++)for(let c=0;c<n;c++){ctx.fillStyle=(r+c)%2?palette.dark:palette.light;ctx.fillRect(c*step,r*step,step,step);}}
-    else{ctx.strokeStyle=palette.line;ctx.lineWidth=kind==='tictactoe'?4:1.4;ctx.beginPath();if(kind==='gomoku'||kind==='go'){for(let i=0;i<n;i++){const p=(i+.5)*step;ctx.moveTo(step/2,p);ctx.lineTo(1024-step/2,p);ctx.moveTo(p,step/2);ctx.lineTo(p,1024-step/2);}ctx.stroke();for(const [r,c] of kind==='go'?GO_STARS:[3,7,11].flatMap(r=>[3,7,11].map(c=>[r,c]))){ctx.beginPath();ctx.arc((c+.5)*step,(r+.5)*step,kind==='go'?7:4,0,TAU);ctx.fillStyle='#786947';ctx.fill();}}
+    else{ctx.strokeStyle=palette.line;ctx.lineWidth=kind==='tictactoe'?4:kind==='gomoku'?2.2:1.4;ctx.beginPath();if(kind==='gomoku'||kind==='go'){for(let i=0;i<n;i++){const p=(i+.5)*step;ctx.moveTo(step/2,p);ctx.lineTo(1024-step/2,p);ctx.moveTo(p,step/2);ctx.lineTo(p,1024-step/2);}ctx.stroke();for(const [r,c] of kind==='go'?GO_STARS:[3,7,11].flatMap(r=>[3,7,11].map(c=>[r,c]))){ctx.beginPath();ctx.arc((c+.5)*step,(r+.5)*step,kind==='go'?7:4,0,TAU);ctx.fillStyle='#786947';ctx.fill();}}
       else{for(let i=1;i<n;i++){ctx.moveTo(i*step,0);ctx.lineTo(i*step,1024);ctx.moveTo(0,i*step);ctx.lineTo(1024,i*step);}ctx.stroke();}}
     if(theme==='classic'&&kind!=='reversi'){ctx.globalAlpha=.045;for(let i=0;i<150;i++){ctx.strokeStyle=i%2?'#513d24':'#fff7db';ctx.lineWidth=1+i%3;ctx.beginPath();ctx.moveTo(0,i*8);ctx.bezierCurveTo(300,i*8+9,700,i*8-8,1024,i*8+3);ctx.stroke();}ctx.globalAlpha=1;}
     const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());return texture;
@@ -141,7 +175,8 @@ export class Board3D {
   buildSurface(){this.clear(this.surface);this.surfaceTexture?.dispose();const wood=this.material((boardThemes[this.theme]||boardThemes.classic).rim,.1,.35),gold=this.material('#b6a06a',.65,.28);
     const spacing=this.spacing,width=this.kind==='tiaoqi'?8:this.columns*spacing,depth=this.kind==='tiaoqi'?8:this.n*spacing;
     this.box(width+.9,.45,depth+.9,wood,this.surface,0,-.1,0);this.box(width+.98,.08,depth+.98,gold,this.surface,0,-.18,0);this.box(width+.83,.12,depth+.83,wood,this.surface,0,-.35,0);this.box(width+.5,.12,depth+.5,this.material('#332d22'),this.surface,0,.13,0);
-    this.surfaceTexture=this.texture(this.kind,this.theme);const surfaceMaterial=new T.MeshStandardMaterial({map:this.surfaceTexture,roughness:.62,metalness:.02});const top=this.mesh(new T.BoxGeometry(width,.05,depth),surfaceMaterial,this.surface,0,.215,0);top.userData.disposeMaterial=true;
+    this.surfaceTexture=this.texture(this.kind,this.theme);const surfaceMaterial=new T.MeshStandardMaterial({map:this.surfaceTexture,roughness:.62,metalness:.02});if(this.kind==='xiangqi'||this.kind==='gomoku')surfaceMaterial.color.set('#b6b4b2');
+    const top=this.mesh(new T.BoxGeometry(width,.05,depth),surfaceMaterial,this.surface,0,.215,0);top.userData.disposeMaterial=true;
     for(let r=0;r<this.n;r++)for(let c=0;c<this.columns;c++){if(this.kind==='tiaoqi'&&!isHole(r,c))continue;const p=this.position(r,c),tileSize=this.kind==='tiaoqi'?spacing*.86:spacing;const tile=this.mesh(this.geom(`hit${tileSize}`,()=>new T.PlaneGeometry(tileSize,tileSize)),this.material('#ffffff'),this.surface,p.x,.247,p.z);tile.rotation.x=-Math.PI/2;tile.visible=false;tile.userData.cell={r,c};}
     // Invisible hit planes are raycast explicitly, independently of visual geometry.
     this.hitPlanes=this.surface.children.filter(x=>x.userData.cell);
@@ -152,9 +187,36 @@ export class Board3D {
   label(text,x,z){const canvas=document.createElement('canvas');canvas.width=canvas.height=64;const ctx=canvas.getContext('2d');ctx.fillStyle='#d9c797';ctx.font='36px Georgia';ctx.textAlign='center';ctx.fillText(text,32,45);const texture=new T.CanvasTexture(canvas);const material=new T.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false});const mesh=this.mesh(new T.PlaneGeometry(.22,.22),material,this.surface,x,.24,z);mesh.rotation.x=-Math.PI/2;mesh.userData.disposeMaterial=true;mesh.userData.texture=texture;mesh.castShadow=false;}
   makePiece(type,color,kind=this.kind){const group=new T.Group();const white=color===2||color==='w';const material=this.material(white?'#f4e5c3':'#233b30',white?.16:.3,white?.25:.23),gold=this.material(white?'#b79857':'#9d8655',.65,.28);
     if(kind==='xiangqi'){
-      const wood=this.material('#ddba7e',.07,.36),rim=this.material('#a77c3d',.35,.3);this.cylinder(.305,.32,.16,wood,group,.09);this.cylinder(.306,.306,.025,rim,group,.17);
-      const key='xiangqi-face-'+type+'-'+color;if(!this.materials.has(key)){const canvas=document.createElement('canvas');canvas.width=canvas.height=256;const ctx=canvas.getContext('2d');ctx.fillStyle='#f1d69f';ctx.fillRect(0,0,256,256);ctx.strokeStyle=color===1?'#a43f2b':'#283e33';ctx.lineWidth=5;ctx.beginPath();ctx.arc(128,128,112,0,TAU);ctx.stroke();ctx.font='bold 158px "Noto Serif SC","Songti SC",serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=ctx.strokeStyle;ctx.fillText(XIANGQI_NAMES[color][type],128,137);const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;this.materials.set(key,new T.MeshStandardMaterial({map:texture,roughness:.55,metalness:.01}));}
-      const face=this.mesh(this.geom('xiangqi-face',()=>new T.CircleGeometry(.295,48)),this.materials.get(key),group,0,.187,0);face.rotation.x=-Math.PI/2;return group;
+      const turned=this.geom('turned-wood',()=>new T.LatheGeometry(
+        [[0,.002],[.293,.002],[.322,.018],[.331,.04],[.33,.056],[.319,.068],[.33,.08],
+         [.33,.145],[.324,.166],[.31,.181],[.294,.185],[0,.185]].map(([r,y])=>new T.Vector2(r,y)),48));
+      this.mesh(turned,this.material('#b17e49',.02,.53),group);
+      const key='xiangqi-face-'+type+'-'+color;
+      if(!this.materials.has(key)){
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+        const ctx=canvas.getContext('2d'),ink=color===1?'#982315':'#201d17';
+        const wood=ctx.createRadialGradient(102,74,12,128,128,130);
+        wood.addColorStop(0,'#ffebc3');wood.addColorStop(.88,'#efc98a');wood.addColorStop(1,'#bb8549');
+        ctx.fillStyle=wood;ctx.fillRect(0,0,256,256);
+        ctx.strokeStyle='#9a592322';ctx.lineWidth=1;
+        for(let i=0;i<34;i++){
+          ctx.beginPath();ctx.moveTo(0,i*10);ctx.quadraticCurveTo(134,i*10-19,256,i*10-58);ctx.stroke();
+        }
+        ctx.strokeStyle=ink;
+        for(const radius of [116,105]){
+          ctx.lineWidth=radius===116?5:2;ctx.beginPath();ctx.arc(128,128,radius,0,TAU);ctx.stroke();
+        }
+        ctx.font='bold 156px "Kaiti SC",STKaiti,KaiTi,"Songti SC",serif';
+        ctx.textAlign='center';ctx.textBaseline='middle';
+        const glyph=XIANGQI_NAMES[color][type];
+        ctx.fillStyle='#fff1d2';ctx.fillText(glyph,128,140);
+        ctx.fillStyle=ink;ctx.fillText(glyph,128,136);
+        const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
+        texture.anisotropy=Math.min(8,this.renderer.capabilities.getMaxAnisotropy());
+        this.materials.set(key,new T.MeshBasicMaterial({map:texture,toneMapped:false}));
+      }
+      const face=this.mesh(this.geom('xiangqi-face',()=>new T.CircleGeometry(.302,48)),this.materials.get(key),group,0,.187,0);
+      face.rotation.x=-Math.PI/2;return group;
     }
     if(kind==='jungle'){
       const wood=this.material('#ddba7e',.07,.36),rim=this.material(color===1?'#a43f2b':'#2f5f80',.25,.32);this.cylinder(.345,.36,.16,wood,group,.09);this.cylinder(.346,.346,.025,rim,group,.17);
@@ -164,7 +226,21 @@ export class Board3D {
     if(kind==='connect4'){const m=this.material(color===1?'#b4472f':'#dcb54f',.12,.3);this.cylinder(.46,.46,.14,m,group,.09);this.cylinder(.34,.34,.02,this.material(color===1?'#93371f':'#c39a39',.12,.32),group,.17);return group;}
     if(kind==='go'){if(type==='terr'){this.box(.2,.03,.2,material,group,0,.02,0);return group;}const key='go-dead-'+color;if(type==='dead'&&!this.materials.has(key))this.materials.set(key,new T.MeshStandardMaterial({color:white?'#f4e5c3':'#233b30',transparent:true,opacity:.4}));const stone=this.sphere(.41,type==='dead'?this.materials.get(key):material,group,0,.13,0);stone.scale.y=.38;return group;}
     if(kind==='tiaoqi'){const stone=this.sphere(.2,this.material(color===1?'#b4472f':'#2f6287',.12,.3),group,0,.12,0);stone.scale.y=.75;return group;}
-    if(kind==='gomoku'){const stone=this.sphere(.23,material,group,0,.10,0);stone.scale.y=.47;return group;}
+    if(kind==='gomoku'){
+      const stone=this.sphere(.232,this.material(white?'#e1d7c1':'#121519',.01,white?.46:.68),group,0,.082,0);
+      stone.scale.y=.38;
+      const shade='stone-contact';
+      if(!this.materials.has(shade)){
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
+        const ctx=canvas.getContext('2d'),g=ctx.createRadialGradient(32,32,8,32,32,32);
+        g.addColorStop(0,'#221705b0');g.addColorStop(.6,'#22170555');g.addColorStop(1,'#22170500');
+        ctx.fillStyle=g;ctx.fillRect(0,0,64,64);
+        this.materials.set(shade,new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas),transparent:true,depthWrite:false}));
+      }
+      const shadow=this.mesh(this.geom(shade,()=>new T.PlaneGeometry(.54,.54)),this.materials.get(shade),group,.01,.002,.012);
+      shadow.rotation.x=-Math.PI/2;shadow.castShadow=false;
+      return group;
+    }
     if(kind==='reversi'){this.cylinder(.34,.34,.14,material,group,.09);this.cylinder(.345,.345,.025,gold,group,.07);this.cylinder(.31,.31,.018,material,group,.17);return group;}
     if(kind==='tictactoe'){const m=this.material(white?'#6b8362':'#b96340',.22,.3);if(white){const torus=this.mesh(this.geom('ttt-ring',()=>new T.TorusGeometry(.62,.12,16,48)),m,group,0,.15,0);torus.rotation.x=Math.PI/2;}else for(const angle of [-Math.PI/4,Math.PI/4]){const arm=this.box(1.6,.2,.22,m,group,0,.12,0);arm.rotation.y=angle;}return group;}
     const heights={p:.9,r:1.12,n:1.2,b:1.37,q:1.55,k:1.7},height=heights[type]||1;const body=height*.65;
@@ -179,9 +255,74 @@ export class Board3D {
     if(type==='n'){const shape=new T.Shape();shape.moveTo(-.25,0);shape.lineTo(-.18,.4);shape.lineTo(-.38,.38);shape.lineTo(-.4,.51);shape.lineTo(-.18,.78);shape.lineTo(-.12,.96);shape.lineTo(.02,.84);shape.quadraticCurveTo(.35,.74,.29,.35);shape.lineTo(.25,0);shape.closePath();const geo=this.geom('knight-head',()=>{const g=new T.ExtrudeGeometry(shape,{depth:.28,bevelEnabled:true,bevelSegments:2,steps:1,bevelSize:.045,bevelThickness:.04});g.translate(0,body-.17,-.14);return g;});this.mesh(geo,material,group);this.sphere(.035,gold,group,-.18,body+.4,.185);this.sphere(.035,gold,group,-.18,body+.4,-.185);}
     return group;
   }
-  sync(state){if(!state)return;this.lastState=state;this.kind=state.kind;this.n=state.kind==='tiaoqi'?17:state.kind==='xiangqi'?10:state.kind==='jungle'?9:state.kind==='connect4'?6:state.kind==='go'?9:state.kind==='gomoku'?15:state.kind==='tictactoe'?3:8;this.columns=state.kind==='xiangqi'?9:state.kind==='jungle'||state.kind==='connect4'?7:this.n;this.theme=state.theme;const layout=`${state.kind}:${state.theme}`;if(this.layoutKey!==layout){this.layoutKey=layout;this.buildSurface();this.positionKey='';}
-    const positionKey=JSON.stringify(state.board);if(this.positionKey!==positionKey){this.tweens=[];this.clear(this.pieces);this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);this.meshes.clear();this.selectedKey=null;state.board.forEach((row,r)=>row.forEach((value,c)=>{if(!value)return;const group=this.makePiece(value.type||'',value.color||value);const p=this.position(r,c);group.position.set(p.x,.25,p.z);if(value.type==='n'&&value.color==='b')group.rotation.y=Math.PI;group.traverse(mesh=>{if(mesh.isMesh)mesh.userData.cell={r,c};});this.pieces.add(group);this.meshes.set(r+','+c,group);}));this.positionKey=positionKey;}
-    this.clear(this.marks);for(const mark of state.marks||[]){const p=this.position(mark.r,mark.c),spacing=this.spacing;const color=mark.type==='selected'?'#edc777':mark.type==='legal'?'#c9824d':'#c6ad69';const ring=this.mesh(new T.RingGeometry(spacing*(this.kind==='xiangqi'?.40:.3),spacing*(this.kind==='xiangqi'?.47:.39),40),new T.MeshBasicMaterial({color,transparent:true,opacity:mark.type==='last'?.55:.95,side:T.DoubleSide,depthWrite:false}),this.marks,p.x,.255,p.z);ring.rotation.x=-Math.PI/2;ring.userData.disposeMaterial=true;ring.castShadow=false;}
+  markStone(group,view,r,c,color){
+    const number=view.numbers[r+','+c],last=view.last?.r===r&&view.last.c===c;
+    if(number){
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=96;
+      const ctx=canvas.getContext('2d');
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillStyle=color===1?'#fffdf4':'#211e1b';
+      ctx.font='bold '+(number>99?43:54)+'px Arial';
+      ctx.fillText(String(number),48,51);
+      const texture=new T.CanvasTexture(canvas);texture.colorSpace=T.SRGBColorSpace;
+      const label=new T.Sprite(new T.SpriteMaterial({map:texture,toneMapped:false,depthTest:false,depthWrite:false}));
+      label.scale.setScalar(.39);label.position.y=.102;label.renderOrder=4;
+      label.userData={texture,disposeMaterial:true};group.add(label);
+    }
+    if(last){
+      const geo=number?new T.RingGeometry(.209,.232,48):new T.CircleGeometry(.052,32);
+      const mark=this.mesh(geo,new T.MeshBasicMaterial({color:'#df492d',toneMapped:false}),group,0,number?.132:.173,0);
+      mark.rotation.x=-Math.PI/2;mark.castShadow=false;mark.userData.disposeMaterial=true;
+    }
+  }
+  drawAccents({view,check}){
+    this.clear(this.accents);this.finishAccent=null;
+    const line=view?.winning||[];
+    const points=check?[check]:line;
+    if(!points.length)return;
+    const material=color=>new T.MeshBasicMaterial({color,toneMapped:false,transparent:true,depthWrite:false});
+    const add=(geo,color,x,y,z)=>{
+      const item=this.mesh(geo,material(color),this.accents,x,y,z);
+      item.userData.disposeMaterial=true;item.castShadow=false;item.rotation.x=-Math.PI/2;
+      return item;
+    };
+    const positions=points.map(cell=>this.position(...cell));
+    const rings=positions.map(({x,z})=>add(check?new T.RingGeometry(.343,.392,48):new T.RingGeometry(.236,.262,48),check?'#b43420':'#d5952c',x,check?.41:.325,z));
+    let stroke;
+    if(!check){
+      const a=positions[0],b=positions.at(-1),dx=b.x-a.x,dz=b.z-a.z;
+      stroke=add(new T.PlaneGeometry(Math.hypot(dx,dz),.054).translate(Math.hypot(dx,dz)/2,0,0),'#d79630',a.x,.32,a.z);
+      stroke.rotateZ(-Math.atan2(dz,dx));
+      stroke.material.depthTest=false;
+      stroke.material.opacity=.32;
+      stroke.renderOrder=2;
+    }
+    this.finishAccent=()=>{
+      if(stroke){stroke.scale.x=1;stroke.material.opacity=.32;}
+      for(const ring of rings){ring.scale.setScalar(1);ring.material.opacity=1;}
+    };
+    if(!this.motion||!this.active)return;
+    this.animate(1020,t=>{
+      const progress=T.MathUtils.clamp((t-.16)/.66,0,1);
+      if(stroke){
+        stroke.scale.x=progress;
+        stroke.material.opacity=.32+.58*Math.sin(progress*Math.PI);
+        stroke.material.color.set(progress===1?'#d79630':'#ffc24e');
+      }
+      rings.forEach((ring,i)=>{
+        const pulse=check?Math.sin(t*Math.PI*2)**2:Math.max(0,1-Math.abs(t-.18-i*.14)*7);
+        ring.material.opacity=check?1-.52*pulse:progress>=i/4?1:0;
+        ring.scale.setScalar(1+.09*pulse);
+        if(!check)ring.material.color.set('#d5952c').lerp(new T.Color('#ffeb9b'),pulse);
+      });
+    },this.finishAccent);
+  }
+  sync(state){if(!state)return;this.lastState=state;this.kind=state.kind;this.n=state.kind==='tiaoqi'?17:state.kind==='xiangqi'?10:state.kind==='jungle'?9:state.kind==='connect4'?6:state.kind==='go'?9:state.kind==='gomoku'?15:state.kind==='tictactoe'?3:8;this.columns=state.kind==='xiangqi'?9:state.kind==='jungle'||state.kind==='connect4'?7:this.n;this.theme=state.theme;const layout=`${state.kind}:${state.theme}`;if(this.layoutKey!==layout){this.layoutKey=layout;this.frameBoard();this.buildSurface();this.positionKey='';}
+    const positionKey=JSON.stringify([state.board,state.view?.numbers,state.view?.last?.r,state.view?.last?.c]);if(this.positionKey!==positionKey){this.tweens=[];this.clear(this.pieces);this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);this.meshes.clear();this.selectedKey=null;state.board.forEach((row,r)=>row.forEach((value,c)=>{if(!value)return;const group=this.makePiece(value.type||'',value.color||value);const p=this.position(r,c);group.position.set(p.x,.25,p.z);if(value.type==='n'&&value.color==='b')group.rotation.y=Math.PI;group.traverse(mesh=>{if(mesh.isMesh)mesh.userData.cell={r,c};});if(state.view)this.markStone(group,state.view,r,c,value);
+      this.pieces.add(group);this.meshes.set(r+','+c,group);}));this.positionKey=positionKey;
+      this.drawAccents(state);
+    }
+    this.clear(this.marks);for(const mark of state.view?[]:state.marks||[]){const p=this.position(mark.r,mark.c),spacing=this.spacing;const color=mark.type==='selected'?'#edc777':mark.type==='legal'?'#c9824d':'#c6ad69';const ring=this.mesh(new T.RingGeometry(spacing*(this.kind==='xiangqi'?.40:.3),spacing*(this.kind==='xiangqi'?.47:.39),40),new T.MeshBasicMaterial({color,transparent:true,opacity:mark.type==='last'?.55:.95,side:T.DoubleSide,depthWrite:false}),this.marks,p.x,.255,p.z);ring.rotation.x=-Math.PI/2;ring.userData.disposeMaterial=true;ring.castShadow=false;}
     const selected=this.kind==='xiangqi'&&state.marks.find(mark=>mark.type==='selected');
     const key=selected?selected.r+','+selected.c:null;
     if(this.selectedKey!==key){
@@ -218,6 +359,7 @@ export class Board3D {
       this.previewStyle=style;
       if(cell&&this.kind==='gomoku'){
         const stone=this.makePiece('',player);
+        stone.children[1].visible=false;
         const mesh=stone.children[0];
         mesh.material=mesh.material.clone();
         mesh.material.transparent=true;
@@ -316,5 +458,5 @@ export class Board3D {
   shake(strength=1){this.animate(420,t=>{const decay=(1-t)**2;this.root.position.x=Math.sin(t*75)*.1*decay*strength;this.root.position.y=Math.sin(t*48)*.045*decay*strength;this.root.rotation.z=Math.sin(t*60)*.012*decay*strength;},()=>{this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);});}
   burst(r,c,count=32){const p=this.position(r,c);for(let i=0;i<count;i++){const angle=i/count*TAU,velocity=.7+Math.random()*1.3;const particle=this.mesh(this.geom('spark',()=>new T.OctahedronGeometry(.065)),this.material(i%3?'#d0a65d':'#eee6c2',.6,.3),this.particles,p.x,.45,p.z);this.animate(650+Math.random()*300,t=>{particle.position.set(p.x+Math.cos(angle)*velocity*t,.4+Math.sin(Math.PI*t)*(.7+velocity)-t*.3,p.z+Math.sin(angle)*velocity*t);particle.rotation.set(t*10,t*12,t*5);particle.scale.setScalar((1-t)*1.3);},()=>particle.removeFromParent());}}
   celebrate(){let i=0;for(const piece of this.meshes.values()){const delay=(i++%8)*35;this.animate(1200+delay,t=>{const phase=Math.max(0,(t*(1200+delay)-delay)/1200);piece.position.y=.25+Math.sin(phase*Math.PI*3)**2*(1-phase)*.5;},()=>{piece.position.y=.25;});}this.kind==='tiaoqi'?this.burst(8,8,45):this.burst(3,3,45);}
-  resetEffects(){this.tweens=[];this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);for(const [key,piece] of this.meshes){const [r,c]=key.split(',').map(Number),position=this.position(r,c);piece.position.set(position.x,key===this.selectedKey?.35:.25,position.z);if(this.kind==='reversi')piece.rotation.x=0;}this.draw();}
+  resetEffects(){this.tweens=[];this.finishAccent?.();this.clear(this.particles);this.root.position.set(0,0,0);this.root.rotation.set(0,0,0);for(const [key,piece] of this.meshes){const [r,c]=key.split(',').map(Number),position=this.position(r,c);piece.position.set(position.x,key===this.selectedKey?.35:.25,position.z);if(this.kind==='reversi')piece.rotation.x=0;}this.draw();}
 }

@@ -77,3 +77,49 @@
  body.in-game .confirm-stone{padding-top:6px}
  body.in-game .xiangqi-piece{font-size:clamp(11px,3.6dvh,18px)}
 }
+
+/* A quiet readout beside the game controls, also visible in landscape. */
+#gomoku-controls{padding:12px 0 3px}
+.review-heading,.review-heading label{display:flex;align-items:center;gap:7px}
+.review-heading{justify-content:space-between;color:#554e40;font-size:12px}
+.review-heading input{margin:0;accent-color:var(--green);width:15px;height:15px}
+.review-heading output{color:#746d5a;font-size:11px;font-variant-numeric:tabular-nums}
+.review-actions{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:5px;margin-top:9px}
+.review-actions button{border:1px solid #ded8c9;border-radius:5px;background:#fffdf78c;font-size:11px;min-height:32px;color:#4d5946;padding:4px 2px}
+.review-actions button:disabled{opacity:.48}
+.review-actions button:enabled:hover{border-color:#909a80;background:#edf0e5}
+.move-row .review-current{color:#913d29;font-weight:650;background:#efe0c7;border-radius:3px}
+.gomoku-board,.xiangqi-board{container-type:inline-size}
+.gomoku-board .stone{display:grid;place-items:center;font:600 2.45cqw/1 var(--sans);font-variant-numeric:tabular-nums;letter-spacing:-.04em;box-shadow:0 .12cqw .24cqw #271a12a8,.13cqw .35cqw .42cqw #2a201633,inset 0 -.18cqw .4cqw #20191040}
+.gomoku-board .stone.black{color:#fff9e9;background:radial-gradient(ellipse 39% 24% at 34% 19%,#ffffff25,transparent),radial-gradient(circle at 36% 28%,#414442,#212323 61%,#101211 92%)}
+.gomoku-board .stone.white{color:#231d16;border:0;background:radial-gradient(ellipse at 40% 27%,#fffef8,#f6f1e4 49%,#ded7c7 80%,#b5aa97)}
+.gomoku-board .last-move .stone:after{background:#ce462b;box-shadow:0 0 0 .1cqw #fff7df8a}
+.gomoku-board .last-move .stone:not(:empty):after{inset:1%;width:auto;height:auto;background:transparent;border:max(1px,.24cqw) solid #d54b30}
+.gomoku-board .winning{background:transparent!important}
+.gomoku-board .winning .stone{outline:max(1px,.26cqw) solid #ca9238}
+.five-line{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;fill:none;stroke:#bc7722;stroke-width:.096;stroke-linecap:round;filter:drop-shadow(0 0 2px #ffdf91)}
+.xiangqi-board .xiangqi-piece{font:700 5.25cqw/1 'Kaiti SC',STKaiti,KaiTi,'Songti SC',serif;color:#26251e;border:1px solid #976337;background:repeating-linear-gradient(164deg,#a6672110 0,transparent .12cqw,transparent .46cqw),radial-gradient(ellipse at 42% 33%,#ffe9b6,#e9c389 68%,#b57a44 84%,#eac997);text-shadow:0 -.08cqw .1cqw #49260455,0 .14cqw 0 #ffefd0;box-shadow:inset .12cqw .19cqw .27cqw #fff2cf,inset -.12cqw -.22cqw .28cqw #925f30a6,0 .35cqw 0 #ad773e,0 .48cqw .12cqw #724425,.1cqw .69cqw .6cqw #4e351b56}
+.xiangqi-board .xiangqi-piece.red{color:#9d2d1e}
+.xiangqi-board .xiangqi-piece:before,.xiangqi-board .xiangqi-piece:after{content:"";position:absolute;inset:7%;border-radius:50%;border:max(1px,.18cqw) solid currentColor;box-shadow:0 .13cqw #ffedc6;opacity:.9}
+.xiangqi-board .xiangqi-piece:after{inset:12%;border-width:1px;opacity:.5}
+.xiangqi-board .in-check:before{content:"";position:absolute;inset:1%;border-radius:50%;border:max(2px,.4cqw) solid #b13b24;box-shadow:0 0 .6cqw #b13b245c}
+@media(prefers-reduced-motion:no-preference){
+ .board-stage:not(.no-motion) .five-line{animation:trace-layer .93s both}
+ .board-stage:not(.no-motion) .five-line polyline{stroke-dasharray:1;animation:gold-stroke .66s .18s ease-out both}
+ .board-stage:not(.no-motion) .winning .stone{animation:gold-trace .34s ease-out backwards;animation-delay:var(--shine)}
+ .board-stage:not(.no-motion) .in-check:before{animation:check-stamp .54s ease-out 2}
+}
+@keyframes trace-layer{0%,88%{z-index:3;opacity:.82}100%{z-index:1;opacity:1}}
+@keyframes gold-stroke{from{stroke-dashoffset:1;stroke:#ffecac}to{stroke-dashoffset:0}}
+@keyframes gold-trace{from{outline-color:transparent}55%{outline-color:#ffe899;box-shadow:0 0 1.4cqw #e8ae43}}
+@keyframes check-stamp{from{opacity:.45;transform:scale(.93)}55%{opacity:1;transform:scale(1.09)}}
+@media(orientation:landscape) and (max-height:600px){
+ body.in-game .xiangqi-board .xiangqi-piece{font-size:5.25cqw}
+ .review-actions{margin-top:5px}
+ #gomoku-controls{padding-top:8px}
+}
+
+@media(orientation:landscape) and (max-height:600px){
+ body.in-game .board-stage[data-view="3d"]:is([data-kind="gomoku"],[data-kind="xiangqi"]){width:100%!important;height:calc(100dvh - 60px);aspect-ratio:auto}
+ body.in-game .board-stage:is([data-kind="gomoku"],[data-kind="xiangqi"]) .scene-badge{display:none}
+}
