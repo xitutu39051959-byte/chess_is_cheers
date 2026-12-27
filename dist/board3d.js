@@ -87,10 +87,10 @@ export class Board3D {
     this.motion=enabled;
     this.controls.enableDamping=enabled;
   }
-  setCamera(angle,rotation){
+  setCamera(angle,rotation,distance=this.controls.getDistance()||19.5){
     this.stopCamera();
     this.settingCamera=true;
-    const offset=new T.Spherical(this.controls.getDistance()||17,T.MathUtils.degToRad(angle),T.MathUtils.degToRad(rotation));
+    const offset=new T.Spherical(distance,T.MathUtils.degToRad(angle),T.MathUtils.degToRad(rotation));
     this.camera.position.setFromSpherical(offset).add(this.controls.target);
     this.controls.update();
     this.updateKeyLight();

@@ -1,0 +1,124 @@
+/* The room has one bounded board viewport. Zoom never changes the page grid. */
+.board-room .topbar,.board-room.room-focus .sidebar{display:none}
+.board-room.room-focus .main-shell{margin:0}
+#play-view{
+  display:grid;grid-template-rows:auto minmax(0,1fr);
+  height:100vh;height:100dvh;max-width:1460px;min-height:0;
+  padding:12px clamp(16px,2.4vw,40px) max(20px,env(safe-area-inset-bottom));
+}
+#play-view .play-heading{gap:8px;flex-wrap:nowrap;justify-content:start;margin:0 0 14px;white-space:nowrap}
+#play-title{font:500 24px/1.3 var(--serif);margin:0 7px;letter-spacing:.06em;overflow:hidden;text-overflow:ellipsis}
+#game-subtitle{font-size:9px}
+#play-view .quick-view-picker{margin:0 0 0 auto;flex-shrink:0}
+#play-view .quick-view-picker button{font-size:12px;min-height:32px;padding:0 14px}
+#play-view .play-heading>button,.room-links button,.room-sheet form button{
+  font-size:13px;min-height:40px;padding:0 12px;color:#515943;border-radius:7px;flex:none
+}
+#play-view .play-heading>button:is(:hover,[aria-pressed=true]),#play-view #open-settings,.room-links button{background:#e8e6da}
+#play-view #back-home{padding-left:3px}
+#play-view .play-layout{
+  width:100%;height:auto;max-width:none;gap:clamp(16px,2vw,32px);margin:0;
+  grid-template-columns:minmax(0,1fr) clamp(306px,25vw,380px);grid-template-rows:minmax(0,1fr)
+}
+#play-view .board-section{min-height:0;display:flex;flex-direction:column;overflow:visible;perspective:none}
+#play-view .player-line{padding:4px 10px;flex:none}
+.board-viewport{min-height:0;flex:1;container-type:size;display:flex;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#play-view #board-stage{margin:auto;padding:0;transition:none;width:min(100cqw,100cqh)!important}
+#play-view #board-stage[data-view="2d"]{
+  width:calc(min(100cqw - 4px,(100cqh - 24px)*var(--ratio,1))*var(--zoom,1))!important;
+  padding-bottom:12px
+}
+#board-stage[data-kind="xiangqi"]{--ratio:.9}
+#board-stage[data-kind="jungle"]{--ratio:.7777}
+#board-stage[data-kind="tiaoqi"]{--ratio:.9174}
+#board-stage[data-kind="connect4"]{--ratio:1.1667}
+#play-view [data-view="2d"] #board-frame{padding:clamp(7px,2cqh,16px);margin:0;box-shadow:0 2px 0 #c5b18d,0 6px 0 #b49e78,0 10px 14px #54483220}
+#play-view #board-stage[data-view="3d"]:is([data-kind="gomoku"],[data-kind="xiangqi"]){width:100%!important;height:100%;aspect-ratio:auto}
+#play-view #board-3d{aspect-ratio:auto}
+#play-view .game-panel{display:flex;flex-direction:column;gap:14px;padding:18px;align-self:center;width:100%;height:min(100%,790px);max-height:100%;min-height:0;overflow:hidden}
+#play-view .status-box{margin:0;padding:13px;flex:none;background:#eeefe4;border-radius:8px}
+#room-notice:not([hidden])+#game-hint{display:none}
+#play-view .status-box strong{font-size:15px;color:#414c36}
+#play-view .status-box small{font-size:12px;color:#706f5c}
+.panel-body{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.panel-footer{display:flex;gap:8px;flex:none}
+#play-view .game-actions{margin:0;flex:1;gap:8px}
+#play-view .panel-footer .button{height:44px;padding:0 10px;font-size:13px;white-space:nowrap}
+#return-records{flex:1}
+#open-score{display:none}
+#play-view .autosave-note{margin:0;color:#797763;font-size:11px}
+#play-view .move-history{height:clamp(100px,22dvh,225px)}
+#play-view.archive .move-history{height:clamp(130px,36dvh,350px)}
+#play-view .review-actions button,#play-view .ai-level-picker button,#play-view .mode-picker button{min-height:36px;font-size:12px}
+#play-view .move-heading{margin:16px 0 10px}
+#play-view .review-heading{font-size:12px}
+#play-view .room-sheet{
+  margin:0 0 0 auto;height:100dvh;max-height:100dvh;max-width:100%;width:390px;
+  background:#faf9f3;border:0;border-radius:15px 0 0 15px;padding:0 22px 24px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin
+}
+.room-sheet::backdrop{background:rgb(42 40 31/.24)}
+.room-sheet form{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;background:#faf9f3;padding:12px 0}
+.room-sheet h2{margin:0;font:500 21px var(--serif)}
+.room-sheet form button{background:#e7ecdc}
+.room-links{display:flex;gap:6px;flex-wrap:wrap}
+#play-view .room-links button{display:flex;align-items:center;gap:4px;padding:0 9px;font-size:12px}
+#play-view .room-links svg{width:15px}
+#play-view .board-zoom-control{display:flex}
+#play-view .room-sheet :is(.theme-picker button,.theme-collections button,.theme-note,.effects-controls button,.theme-recommend,.rotation-control label,.board-zoom-control label){font-size:12px;color:#69634f}
+#play-view .room-sheet .theme-collections button[aria-pressed=true]{color:#455441}
+#play-view .room-sheet .game-description{margin-bottom:0}
+#play-view .board-zoom-control input{min-width:0;flex:1}
+#play-view .board-zoom-control output{min-width:38px}
+#play-eyebrow{display:block;margin:22px 0 10px}
+#room-landscape{display:none!important}
+#play-view #room-score .move-history{height:auto;max-height:48dvh}
+@media(prefers-reduced-motion:no-preference){
+  .room-sheet[open]{animation:sheet-in .18s ease-out}
+  @keyframes sheet-in{from{transform:translateX(18px);opacity:.4}}
+}
+.room-focus #play-view :is(.player-line,#game-subtitle,.autosave-note,#score-slot,.panel-body>.mode-picker,#ai-level-panel){display:none}
+.room-focus #play-view .game-panel{height:auto}
+.room-focus #play-view .panel-body{flex:0 1 auto}
+.room-focus #play-view #open-score{display:flex}
+@media(max-width:1100px),(max-height:600px){
+  .board-room .sidebar,#game-subtitle{display:none}
+  .board-room .main-shell{margin:0}
+}
+@media(max-height:680px),(max-width:900px){
+  #play-view{padding:5px max(10px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+  #play-view .play-heading{gap:4px;margin:0 0 6px}
+  #play-view .play-heading>button{padding:0 8px;min-height:36px;font-size:12px}
+  #play-title{font-size:18px}
+  #play-view .play-layout{gap:10px;grid-template-columns:minmax(0,1fr) clamp(255px,35vw,320px)}
+  #play-view .player-line,#play-view .autosave-note,#score-slot,#play-view .scene-badge{display:none}
+  #play-view .game-panel{padding:10px;gap:8px}
+  #play-view .status-box{padding:8px 10px}
+  #play-view .status-box strong{font-size:14px}
+  #play-view .status-box small{margin-top:2px;line-height:1.4}
+  #play-view #open-score{display:flex}
+  #play-view .panel-footer .button{height:40px;font-size:12px;padding:0 8px;gap:4px}
+  #play-view .game-actions,#play-view .panel-footer{gap:5px}
+  #play-view #gomoku-controls{margin-top:8px;padding-top:8px}
+  #play-view .ai-level-panel{margin-top:6px}
+  #play-view .ai-level-heading{display:none}
+  #play-view .review-actions{margin-top:6px}
+  #play-view #room-landscape{display:flex!important}
+}
+@media(max-width:900px) and (orientation:portrait),(max-width:560px){
+  #play-view .play-layout{grid-template-columns:100%;grid-template-rows:minmax(0,1fr) auto;max-width:690px;margin:auto;width:100%;height:100%}
+  #play-view #back-home span:last-child{display:none}
+  #play-view .play-heading{gap:2px}
+  #play-view .play-heading>button{padding:0 6px;min-height:42px}
+  #play-view .quick-view-picker button{min-height:34px;padding:0 9px}
+  #play-title{margin:0 3px;font-size:16px;letter-spacing:0}
+  #play-view .room-sheet{height:fit-content;inset:auto 0 0;max-height:85dvh;margin:0 auto;width:100%;border-radius:18px 18px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}
+  #play-view .game-panel{align-self:stretch;height:auto;max-height:42dvh}
+  #play-view .panel-body{flex:0 1 auto}
+  @media(prefers-reduced-motion:no-preference){#play-view .room-sheet[open]{animation-name:sheet-up}}
+  @keyframes sheet-up{from{transform:translateY(18px);opacity:.4}}
+}
+@media(max-width:375px){
+  #play-title{display:none}
+  #play-view .play-heading>button{padding:0 5px}
+}
