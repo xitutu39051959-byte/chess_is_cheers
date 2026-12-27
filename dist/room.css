@@ -122,3 +122,62 @@
   #play-title{display:none}
   #play-view .play-heading>button{padding:0 5px}
 }
+
+/* Study controls share the score and never cover the board. */
+#suggest-move{
+  flex:none;margin-left:auto;min-width:46px;min-height:36px;padding:0 8px;
+  color:#485a46;border:1px solid #c8ceba;background:#fafaf2;border-radius:7px;font-size:12px
+}
+#suggest-move[aria-pressed=true]{color:#f9f8f1;background:#53664a}
+#review-range{display:block;width:100%;height:20px;margin:3px 0 0;accent-color:#697e5d;cursor:pointer}
+#review-range:disabled{opacity:.5;cursor:default}
+#play-view .review-actions{grid-template-columns:1fr .85fr 1fr 1.15fr;margin-top:3px}
+#play-view .review-actions button[aria-pressed=true]{color:#f9f8f1;background:#53664a}
+#play-view .move-row{grid-template-columns:25px repeat(2,minmax(0,1fr));align-items:center;padding:2px 4px;gap:3px}
+#play-view .move-row button{font-size:12px;text-align:left;padding:7px 5px;color:#545441;border-radius:4px;overflow-wrap:anywhere}
+#play-view .move-row button:is(:hover,:focus-visible){background:#e3e7d8;color:#394934}
+#play-view .move-row button[aria-current]{color:#913d29;font-weight:600;background:#efe0c7}
+#practice-controls{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:12px;gap:6px;color:#5f614e}
+#practice-controls label{display:flex;align-items:center;gap:5px;min-height:36px}
+#practice-reply{accent-color:#677c5d}
+#play-view :is(#try-line,#leave-line){background:#586a50;color:#fffdf6;border-color:#586a50}
+#try-line{flex:1}
+#play-view.studying .status-box{background:#f1e9db}
+#play-view .advice-ring{
+  position:absolute;inset:10%;border:clamp(2px,.4cqw,4px) solid #b24027;
+  border-radius:50%;pointer-events:none;z-index:5;box-shadow:0 0 0 1px #fff3d6ab
+}
+#play-view .xiangqi-board .advice-ring{inset:1%}
+#play-view .advice-ring.origin{border-color:#276658}
+@media(max-height:680px),(max-width:900px){
+  #play-view .panel-footer:has(#redo-button:not([hidden])) .button{padding:0 5px}
+  #play-view .panel-footer:has(#redo-button:not([hidden])) svg{display:none}
+  #play-view .review-actions button{min-height:34px;font-size:11px}
+  #play-view #gomoku-controls{margin-top:4px;padding-top:3px}
+  #play-view .move-row button{min-height:38px}
+  #play-view .status-box{gap:6px}
+  #play-view .status-box small{font-size:11px}
+  #suggest-move{min-width:40px;padding:0 5px}
+}
+
+#trial-current{
+  font-size:12px;color:#465940;border-radius:5px;background:#e8ebdf;padding:0 9px;min-height:26px
+}
+#play-view .review-heading{min-height:26px}
+#play-view .review-heading output{margin-left:auto}
+#play-view .panel-footer:has(>.game-actions[hidden]):not(:has(>button:not([hidden]))){min-height:44px}
+@media(max-width:900px),(max-height:680px){
+  #play-view .game-panel{gap:6px}
+  #play-view .review-heading{min-height:25px}
+  #play-view .panel-body>.mode-picker button,#play-view .ai-level-picker button{min-height:32px;padding-block:6px}
+  #play-view .panel-footer{min-height:40px}
+  #play-view .panel-footer #return-records{padding:0 5px}
+  #play-view .panel-footer:has(#try-line:not([hidden])) #return-records{font-size:11px}
+  #play-view .review-actions{gap:3px}
+}
+@media(orientation:landscape) and (max-height:410px){
+  #play-view .game-panel{padding:7px 9px;gap:5px}
+  #play-view .status-box{padding:5px 8px}
+  #play-view #gomoku-controls{margin-top:2px;padding-top:2px}
+  #review-range{margin:0}
+}

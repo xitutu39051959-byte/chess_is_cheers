@@ -322,7 +322,22 @@ export class Board3D {
       this.pieces.add(group);this.meshes.set(r+','+c,group);}));this.positionKey=positionKey;
       this.drawAccents(state);
     }
-    this.clear(this.marks);for(const mark of state.view?[]:state.marks||[]){const p=this.position(mark.r,mark.c),spacing=this.spacing;const color=mark.type==='selected'?'#edc777':mark.type==='legal'?'#c9824d':'#c6ad69';const ring=this.mesh(new T.RingGeometry(spacing*(this.kind==='xiangqi'?.40:.3),spacing*(this.kind==='xiangqi'?.47:.39),40),new T.MeshBasicMaterial({color,transparent:true,opacity:mark.type==='last'?.55:.95,side:T.DoubleSide,depthWrite:false}),this.marks,p.x,.255,p.z);ring.rotation.x=-Math.PI/2;ring.userData.disposeMaterial=true;ring.castShadow=false;}
+    this.clear(this.marks);
+    for(const mark of state.marks||[]){
+      const advice=mark.type==='suggestion'||mark.type==='origin';
+      if(state.view&&!advice)continue;
+      const p=this.position(mark.r,mark.c),spacing=this.spacing;
+      const color=advice?(mark.type==='origin'?'#276658':'#b24027'):
+        mark.type==='selected'?'#edc777':mark.type==='legal'?'#c9824d':'#c6ad69';
+      const outer=this.kind==='xiangqi'?(advice?.5:.47):.39;
+      const inner=advice?outer-.075:this.kind==='xiangqi'?.4:.3;
+      const ring=this.mesh(new T.RingGeometry(spacing*inner,spacing*outer,40),new T.MeshBasicMaterial({
+        color,transparent:true,opacity:mark.type==='last'?.55:.95,side:T.DoubleSide,depthWrite:false
+      }),this.marks,p.x,advice?.27:.255,p.z);
+      ring.rotation.x=-Math.PI/2;
+      ring.userData.disposeMaterial=true;
+      ring.castShadow=false;
+    }
     const selected=this.kind==='xiangqi'&&state.marks.find(mark=>mark.type==='selected');
     const key=selected?selected.r+','+selected.c:null;
     if(this.selectedKey!==key){
