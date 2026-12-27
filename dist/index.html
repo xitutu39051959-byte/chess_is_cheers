@@ -41,7 +41,21 @@
     </main>
     <main id="mind-view" class="page-content" hidden></main>
     <main id="duel-view" class="page-content duel-view" hidden></main>
-    <main id="records-view" class="page-content" hidden><div class="section-heading records-heading"><div><span class="eyebrow">YOUR MOVES, YOUR STORIES</span><h1>我的棋谱</h1><p>每一步，都值得留存。棋谱保存在当前浏览器中。</p></div></div><div id="records-list"></div></main>
+    <main id="records-view" class="page-content" hidden><div class="section-heading records-heading"><div><span class="eyebrow">YOUR MOVES, YOUR STORIES</span><h1>我的棋谱</h1><p>每一步，都值得留存。棋谱保存在当前浏览器中。</p></div></div><form id="record-filters" hidden>
+        <input type="hidden" id="record-status" name="status" value="">
+        <div class="record-tabs" role="group" aria-label="对局状态">
+          <button type="button" data-status="">全部 <small></small></button>
+          <button type="button" data-status="live">进行中 <small></small></button>
+          <button type="button" data-status="finished">已结束 <small></small></button>
+        </div>
+        <div class="record-options">
+          <select id="record-kind" name="kind" aria-label="棋种"><option value="">全部棋种</option></select>
+          <select name="mode" aria-label="对弈模式"><option value="">全部模式</option><option value="ai">人机对弈</option><option value="local">本地双人</option></select>
+          <select name="order" aria-label="按更新时间排序"><option value="">最近在前</option><option value="oldest">最早在前</option></select>
+        </div>
+        <div class="record-summary"><span id="record-count" role="status"></span><button type="button" id="record-reset">重置筛选</button></div>
+      </form>
+      <div id="records-list"></div></main>
     <main id="play-view" class="page-content" hidden>
       <div class="play-heading">
         <button class="back-button" id="back-home" aria-label="返回大厅"><span data-icon="back"></span><span>大厅</span></button>

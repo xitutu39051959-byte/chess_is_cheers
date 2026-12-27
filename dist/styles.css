@@ -121,3 +121,62 @@
   #home-view .resumable .primary svg{display:none}
   #home-view .card-body{padding:11px}
 }
+
+/* Saved games */
+#records-view{max-width:1160px}
+#record-filters,.record-options,.record-tabs,.record-summary,.record-actions,.record-meta h3{
+  display:flex;align-items:center;gap:8px
+}
+#record-filters{flex-wrap:wrap;justify-content:space-between;font-size:13px;gap:10px}
+.record-tabs{background:#e9e6db;border-radius:8px;padding:4px;gap:3px}
+.record-tabs button{min-height:36px;border-radius:6px;padding:0 14px;color:#736c5c}
+.record-tabs button[aria-pressed=true]{background:#fffdf6;color:#455940;box-shadow:0 1px 4px #554d3714}
+.record-tabs small{margin-left:4px;font-variant-numeric:tabular-nums}
+.record-options select{min-width:0;font:inherit;color:#5d5b4d;border:1px solid #ddd8c9;background:#fcfaf4;border-radius:7px;min-height:40px;padding:0 9px}
+.record-summary{width:100%;justify-content:space-between;font-size:12px;color:#797361;margin-bottom:5px}
+#record-reset{min-height:34px;color:#5a6449}
+#records-list .record-card{gap:16px;padding:17px 20px;border-radius:10px}
+#records-list .record-symbol{width:44px;height:44px;display:grid;place-items:center;background:#eeecdf;border-radius:50%;font-size:23px;flex:none}
+#records-list .record-meta p{color:#746e5d;font-size:12px;line-height:1.6}
+.outcome{font:12px var(--sans);color:#84603a;background:#f2e8d9;padding:3px 8px;border-radius:5px}
+.outcome.ongoing{color:#496342;background:#e7eddf}
+.record-actions{margin-left:auto;flex:none}
+.record-actions button{font-size:12px;min-height:40px}
+.record-actions button:not(.button){color:#626c51;padding:0 9px;border-radius:6px}
+.record-actions button:not(.button):hover{background:#eeebdf}
+.record-actions .button{height:40px;padding:0 16px}
+@media(max-width:1050px){
+  #records-list .record-card{display:grid;grid-template-columns:auto 1fr;gap:10px}
+  .record-actions{grid-column:1/-1;justify-content:flex-end;width:100%;border-top:1px solid var(--line);padding-top:8px}
+}
+@media(max-width:750px){
+  #records-view .records-heading{margin:0 0 18px}
+  .record-tabs,.record-options{width:100%}
+  .record-tabs button,.record-options select{flex:1;padding:0 3px;white-space:nowrap;font-size:12px}
+  #records-list .record-card{padding:13px 12px 9px}
+  #records-list .record-meta p{font-size:11px}
+  #records-list .record-symbol{width:35px;height:35px;font-size:19px}
+  .record-actions{justify-content:space-between;gap:2px}
+  .record-actions button:not(.button){padding:0 3px}
+  #records-list .record-actions .button{padding:0 10px;font-size:12px}
+  #records-list .records-empty{padding:36px 12px}
+}
+@media(max-width:600px),(max-height:520px){
+  #records-view .records-heading{margin:0 0 14px}
+  #records-view .records-heading .eyebrow{display:none}
+  #records-view .records-heading h1{font-size:25px;margin:0 0 6px}
+  #records-view .records-heading p{margin:0}
+  #record-filters{gap:6px}
+}
+@media(orientation:landscape) and (max-height:520px){
+  #records-view{padding-top:12px}
+  #records-view .records-heading p{display:none}
+  #records-view .records-heading h1{margin:0;font-size:21px}
+  #records-view .records-heading{margin-bottom:8px}
+  #record-filters{font-size:12px;gap:3px}
+  #record-filters .record-tabs,#record-filters .record-options{width:auto;gap:3px}
+  #record-filters .record-tabs button,#record-filters select{flex:auto;padding:0 6px}
+  #record-filters .record-summary{margin:0}
+  #records-list .record-card{padding:9px 12px;gap:5px 12px}
+  #records-list .record-actions{padding-top:4px}
+}

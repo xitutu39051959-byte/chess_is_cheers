@@ -1,3 +1,4 @@
+import {createRecords,recordFile} from './records.js';
 import {createLobby,matchesGame} from './lobby.js';
 import {openArchive, fullEngine, canSave, readOnly, seekReview, initialZoom, canReview, studyPosition, startPractice, canUndo, undoTurn, redoTurn} from './room-state.js';
 import { explainMove } from './move-advice.js';
@@ -243,7 +244,7 @@ const duelRoom=new DuelRoom($('#duel-view'),{onBack:()=>navigate('home'),onTutor
 function openDuel(kind){cancelBot();if(current){saveCurrent();current=null;}showView('duel');duelRoom.open(kind);}
 function newState(kind,mode='ai',puzzle=false,endgame=null,aiLevel=store.aiLevels?.[kind]||'casual'){const state={kind,mode,puzzle,endgame,engine:endgame?endgameLib.createEndgame():boardRules[kind].create(puzzle),selected:null,thinking:false,startedAt:Date.now(),recordId:crypto.randomUUID(),archived:false};if(boardRules[kind].aiLevels)state.aiLevel=isAiLevel(aiLevel)?aiLevel:'casual';return state;}
 function loadState(saved){if(!boardRules[saved.kind]||!['ai','local'].includes(saved.mode)||!Array.isArray(saved.moves)||saved.moves.length>1000)throw new Error('Invalid save');const state=newState(saved.kind,saved.mode,!!saved.puzzle);state.engine=boardRules[saved.kind].restore(saved.moves,!!saved.puzzle);if(boardRules[saved.kind].aiLevels)state.aiLevel=isAiLevel(saved.aiLevel)?saved.aiLevel:(store.aiLevels?.[saved.kind]||'casual');state.startedAt=saved.startedAt||Date.now();state.recordId=saved.recordId||crypto.randomUUID();state.archived=!!saved.archived;return state;}
-function openGame(kind,puzzle=false,savedOverride=null,archive=false){
+function openGame(kind,puzzle=false,savedOverride=null,archive=false,fromStart=false){
   cancelBot();
   if(current)saveCurrent();
   const saved=savedOverride||(!puzzle?store.saves[kind]:null);
@@ -252,7 +253,7 @@ function openGame(kind,puzzle=false,savedOverride=null,archive=false){
     const state=saved?loadState(saved):newState(kind,'ai',puzzle);
     current=archive?openArchive(state):state;
   }catch{
-    if(archive){toast('这份棋谱暂时无法读取。');return;}
+    if(archive||savedOverride){toast('这份棋谱暂时无法读取，已保留原记录。');return false;}
     current=newState(kind,'ai',puzzle);
     recovery=true;
   }
@@ -260,6 +261,11 @@ function openGame(kind,puzzle=false,savedOverride=null,archive=false){
   store.appearance.theme=boardThemes[theme]?theme:recommendedThemes[kind]||'classic';
   setThemeGroup(boardThemes[store.appearance.theme].group);
   showView('play');
+  if(fromStart){
+    current.liveReplay=saved.result===null;
+    jumpTo(0,true);
+    return true;
+  }
   renderGame();
   if(!archive){
     saveCurrent();
@@ -267,6 +273,7 @@ function openGame(kind,puzzle=false,savedOverride=null,archive=false){
   }
   if(recovery)toast('存档无法读取，已为你开启新局。');
   if(puzzle)toast(store.puzzleSolved?'你已经解出这道题，可以再挑战一次。':'白方先行，一步将杀。点击白后开始思考。');
+  return true;
 }
 async function openEndgame(){cancelBot();if(current)saveCurrent();const active=session;try{endgameLib??=await import('./xiangqi-endgame.js');}catch{toast('残局资料暂时无法载入，请稍后重试。');return;}if(active!==session)return;store.appearance.theme=boardThemes[store.appearance.gameThemes?.xiangqi]?store.appearance.gameThemes.xiangqi:recommendedThemes.xiangqi||'classic';setThemeGroup(boardThemes[store.appearance.theme].group);current=newState('xiangqi','ai',false,newEndgame('study'));showView('play');renderGame();}
 async function openRubik(){cancelBot();if(current){saveCurrent();current=null;}showView('unlock');if(!rubikPromise){rubikPromise=import('./rubik-3d.js').then(({Rubik3D})=>{rubikScene=new Rubik3D($('#rubik-stage'),state=>{const solved=state.solved;$('#rubik-move-count').textContent=state.moves+' 步';$('#rubik-status').textContent=solved?'六面归一 · 解锁成功':state.busy?'正在转动机关…':'让每一面回到自己的颜色。';$('#rubik-undo').disabled=!state.moves||state.busy;$('#rubik-shuffle').disabled=state.busy;document.querySelectorAll('[data-rubik-turn]').forEach(button=>button.disabled=state.busy);if(solved&&!$('#rubik-win').open&&!$('#unlock-view').hidden)$('#rubik-win').showModal();},bottom=>{const button=$('#rubik-bottom-view');button.setAttribute('aria-pressed',String(bottom));button.textContent=bottom?'返回常规视角 ↑':'查看底面 ↓';});rubikScene.newChallenge();return rubikScene;});}try{await rubikPromise;rubikScene.setActive(true);}catch{toast('3D 魔方暂时无法载入，请检查浏览器 WebGL 支持。');}}
@@ -342,7 +349,7 @@ function updateReview(moves){
   for(const button of panel.querySelectorAll('[data-review]')){
     button.disabled=button.dataset.review==='prev'?step===0:!reviewing();
   }
-  panel.querySelector('[data-review=live]').textContent=current.archive?'回到终局':'最新手';
+  panel.querySelector('[data-review=live]').textContent=current.archive&&!current.liveReplay?'回到终局':'最新手';
   $('#try-line').hidden=!supported||!reviewing();
   $('#trial-current').hidden=!supported||!!practice||readOnly(current)||current.thinking||winner()!==null;
   $('#leave-line').hidden=!practice;
@@ -479,8 +486,8 @@ function renderGame(){
   }
   if(archive){
     status='只读 · '+status;
-    hint='历史棋谱，不影响正在进行的对局。';
-    $('#player-name').textContent='历史棋谱';
+    hint=current.liveReplay?'返回棋谱后可继续对弈。':'历史棋谱，不影响正在进行的对局。';
+    $('#player-name').textContent=current.liveReplay?'只读回放':'历史棋谱';
     $('#player-desc').textContent=hint;
   }
   if(practice){
@@ -748,10 +755,29 @@ document.querySelectorAll('[data-endgame-step]').forEach(button=>button.addEvent
 $('#endgame-toggle').addEventListener('click',()=>{current.endgame.showMoves=!current.endgame.showMoves;renderEndgame();});
 $('#endgame-hint').addEventListener('click',()=>{const best=endgameLib.analyze(current.engine).moves[0];if(!best)return;current.selected=best.fr+','+best.fc;current.endgame.note={tone:'',title:'提示',text:`试试 ${best.label}。`};renderBoard();renderEndgame();});
 document.addEventListener('keydown',event=>{if(current?.endgame?.view!=='study'||$('#play-view').hidden||document.querySelector('dialog[open]')||event.target.matches('input,select,textarea'))return;if(event.key==='ArrowRight'){event.preventDefault();setEndgameStep(current.endgame.step+1);}else if(event.key==='ArrowLeft'){event.preventDefault();setEndgameStep(current.endgame.step-1);}});
-$('#export-button').addEventListener('click',()=>{if(!current||current.practice||!getMoves().length)return;const g=games[current.kind];const content=current.kind==='chess'?fullEngine(current).pgn():JSON.stringify({title:g.name,version:1,...serialize()},null,2);const blob=new Blob([content],{type:current.kind==='chess'?'application/x-chess-pgn':'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=`chess-cheers-${current.kind}-${new Date().toISOString().slice(0,10)}.${current.kind==='chess'?'pgn':'json'}`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('棋谱已导出，留住这一局的思考。');});
-function renderRecords(){const records=[...Object.values(store.saves).filter(x=>x.moves?.length&&x.result===null),...store.archives].filter(x=>boardRules[x.kind]);const list=$('#records-list');if(!records.length){list.innerHTML=`<div class="records-empty"><span class="eyebrow">THE FIRST MOVE IS YOURS</span><h2>这里，等待你的第一局。</h2><p>开一局棋，进度与完成的棋谱会出现在这里。</p><button class="button primary" data-play="gomoku">去下一局 ${icon('arrow')}</button></div>`;return;}list.innerHTML=records.map((record,index)=>{const time=new Date(record.updatedAt??record.startedAt);
-  const date=Number.isFinite(time.getTime())?time.toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'日期未记录';const archive=store.archives.includes(record);
-  const result=!archive?'进行中':record.result===0?'平局':record.result===1||record.result===2?boardRules[record.kind].sides[record.result-1]+'获胜':'已结束';return `<div class="record-card"><span class="record-symbol">${boardRules[record.kind].symbol}</span><div><h3>${games[record.kind].name}</h3><p>${date} · ${record.mode==='ai'?('人机对弈'+(boardRules[record.kind].aiLevels?' · '+(AI_LEVEL_NAMES[record.aiLevel]||'休闲'):'')):'本地双人'} · ${record.moves.length} 手</p></div><div class="record-right"><span>${result}</span><button class="button secondary" data-record="${index}">${archive?'查看终局':'继续对弈'} ${icon('arrow')}</button></div></div>`;}).join('');list.querySelectorAll('[data-record]').forEach(button=>button.addEventListener('click',()=>{const record=records[Number(button.dataset.record)];openGame(record.kind,false,record,store.archives.includes(record));}));}
+function downloadRecord(record,engine){
+  const {content,mime,extension}=recordFile(record,games[record.kind].name,engine);
+  const url=URL.createObjectURL(new Blob([content],{type:mime}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=`chess-cheers-${record.kind}-${new Date().toISOString().slice(0,10)}.${extension}`;
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  toast('棋谱已导出，留住这一局的思考。');
+}
+$('#export-button').addEventListener('click',()=>{
+  if(current&&!current.practice&&getMoves().length)downloadRecord(serialize(),fullEngine(current));
+});
+const renderRecords=createRecords({
+  store,rules:boardRules,games,levels:AI_LEVEL_NAMES,
+  open({record,archive},replay){
+    return openGame(record.kind,false,record,archive||replay,replay);
+  },
+  download(record){
+    try{downloadRecord(record,loadState(record).engine);}
+    catch{toast('棋谱无法读取，已保留原记录。');}
+  }
+});
 window.addEventListener('beforeunload',()=>{if(current)saveCurrent();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playback!==null){stopPlayback();updateReview(getMoves());}input.cancel();if(current)saveCurrent();stopEffects();scene3d?.setActive(false);rubikScene?.setActive(false);lubanScene?.setActive(false);}else{if(current&&store.appearance.view==='3d'&&!$('#play-view').hidden){scene3d?.setActive(true);syncScene();}if(!$('#unlock-view').hidden)rubikScene?.setActive(true);if(!$('#luban-view').hidden)lubanScene?.setActive(true);}});
 $('#today-date').textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
