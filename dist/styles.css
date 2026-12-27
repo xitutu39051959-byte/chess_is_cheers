@@ -54,3 +54,70 @@
  body.in-game .unlock-board-heading,body.in-game .unlock-board-foot{display:none}
 }
 .ai-level-panel{margin-top:10px}.ai-level-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:9px;color:#958b74;margin-bottom:6px}.ai-level-heading small{font-size:8px;line-height:1.4;color:#a79c86;text-align:right}.ai-level-picker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;padding:3px;background:#e9e6db;border-radius:5px}.ai-level-picker button{padding:8px 2px;font-size:10px;border-radius:3px;color:#938974;background:transparent;transition:background .2s,color .2s}.ai-level-picker button[aria-pressed="true"]{background:#fffdf5;color:#4c5142;box-shadow:0 1px 4px #554d3712}.ai-level-picker button:hover:not(:disabled){color:#5e6b4f}@media(max-width:600px){.ai-level-heading{font-size:8px}.ai-level-heading small{font-size:7px}.ai-level-picker button{font-size:9px;padding:7px 1px}}
+
+/* Lobby shortcuts and game discovery */
+#home-view .hero{min-height:0}
+#home-view .hero-copy{padding-block:25px}
+#home-view .hero h1{font-size:clamp(34px,3vw,46px);margin:12px 0}
+#home-view .hero-copy>p{margin-bottom:16px}
+#home-view .hero.resumable .floating-label{display:none}
+.see-records{margin-left:10px;color:#59684c;font-size:13px;min-height:42px}
+#quick-games{display:flex;align-items:center;gap:16px;margin-top:15px}
+#quick-games strong{font:500 16px var(--serif);white-space:nowrap}
+#quick-list{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding:3px;min-width:0}
+#quick-list button{flex:none;border:1px solid #dedbcd;background:#fcfbf5;color:#525d47;border-radius:8px;font-size:13px;padding:0 13px;min-height:40px}
+#quick-list small{margin-left:8px;color:#8b513b}
+#quick-list span,.favorite[aria-pressed=true]{color:#a04c2e}
+#home-view .game-section{margin-top:23px}
+#home-view .section-heading{margin-bottom:12px}
+.lobby-tools{display:flex;align-items:center;gap:10px;margin-bottom:14px;font-size:12px;color:#706b59}
+.lobby-tools input{width:min(265px,58%);font:inherit;color:var(--ink);background:#fbfaf6;border:1px solid #dad6c7;border-radius:8px;padding:0 12px;height:37px}
+.lobby-tools button{min-height:36px;color:var(--accent)}
+#match-count:empty{display:none}
+.card-cover{position:relative;min-width:0}
+.card-cover .card-art{width:100%}
+.card-cover .favorite{position:absolute;top:6px;right:6px;width:36px;height:36px;font:21px/1 var(--sans);background:#fffdf3e6;border-radius:50%;color:#625e49;z-index:2}
+.favorite:hover,#quick-list button:hover{background:#f4ecda}
+.no-matches{grid-column:1/-1;color:#736d5b;padding:20px 0}
+@media(max-width:600px){
+  #home-view .welcome-line{display:none}
+  #home-view .hero-copy{padding:20px}
+  #home-view .hero-copy>p{max-width:190px}
+  #home-view .hero h1{font-size:30px;line-height:1.28}
+  #home-view .hero-footnote,#home-view .art-caption,#home-view .art-edition,#home-view .floating-label,#home-view .game-section .eyebrow,#collection-description,.lobby-tools label{display:none}
+  #home-view .hero-art{right:-40%;bottom:-22%;transform:scale(.72)}
+  #home-view .collection-tabs{margin-top:10px}
+  #home-view .collection-tabs button{padding:10px 3px;gap:4px}
+  #home-view .game-section{margin-top:16px}
+  #home-view .section-heading h2{font-size:22px}
+  .lobby-tools input{flex:1;min-width:0;font-size:16px}
+  #quick-games{gap:7px;margin-top:9px}
+  #quick-games strong{font-size:14px}
+  #home-view .card-learning-actions button{min-height:34px;font-size:11px}
+  #home-view .card-learning-actions{gap:3px 9px;margin-top:5px;padding-top:5px}
+}
+#quick-list{flex-wrap:wrap;overflow:visible}
+#more-games{font-size:12px;color:#59684c;min-height:40px;flex:none}
+#resume-art,.resumable .hero-art{display:none}
+.resumable #resume-art{display:grid;place-items:center;align-self:stretch;background:radial-gradient(ellipse,#dcd5bc,transparent 72%)}
+#resume-art .resume-board{width:auto;height:190px;max-width:94%;padding:6px;background:#e5ca9c;border-radius:6px;box-shadow:0 4px 0 #b09268,0 10px 25px #69562732}
+#resume-art .mini-grid{display:grid;width:150px;height:150px;position:relative}
+@media(max-width:600px){
+  #home-view .resumable{grid-template-columns:minmax(0,1fr) 38%}
+  #home-view .resumable .hero-copy{padding:14px 0 14px 13px}
+  #home-view .resumable h1{font-size:clamp(20px,6vw,29px);margin:7px 0}
+  #home-view .resumable p{margin-bottom:8px;letter-spacing:0}
+  #home-view .resumable .primary{padding:0 10px;font-size:12px;gap:6px}
+  .see-records{margin-left:2px;font-size:11px;padding:3px}
+  #resume-art{overflow:hidden}
+  #resume-art .resume-board{height:auto;width:88%;padding:3px}
+  #resume-art>:not(.resume-board){max-width:90%;max-height:120px}
+  #quick-list{gap:4px;flex:1}
+  #quick-list button{font-size:12px;padding:0 7px;min-height:36px}
+}
+@media(max-width:365px){
+  #home-view .hero-art{right:-51%;bottom:-31%}
+  #home-view .hero-copy>p{max-width:150px}
+  #home-view .resumable .primary svg{display:none}
+  #home-view .card-body{padding:11px}
+}

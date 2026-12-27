@@ -1,3 +1,4 @@
+import {createLobby,matchesGame} from './lobby.js';
 import {openArchive, fullEngine, canSave, readOnly, seekReview, initialZoom, canReview, studyPosition, startPractice, canUndo, undoTurn, redoTurn} from './room-state.js';
 import { explainMove } from './move-advice.js';
 import { gomokuView } from './gomoku-view.js';
@@ -177,8 +178,33 @@ $('#about-button').addEventListener('click',()=>showDialog('给好棋，留一�
 
 const tutorialRoom=new TutorialRoom();
 document.addEventListener('click',event=>{const button=event.target.closest('[data-tutorial]');if(!button)return;const kind=button.dataset.tutorial==='current'?current?.kind:button.dataset.tutorial;if(!games[kind])return;cancelBot();tutorialRoom.open(kind,games[kind].rules);});
-tutorialRoom.dialog.addEventListener('close',()=>{if(!$('#home-view').hidden)renderCards(document.querySelector('[data-filter].selected')?.dataset.filter||'chess');if(current&&!$('#play-view').hidden&&!scheduleBot())renderGame();});
-function renderCards(filter='chess'){const isDuel=filter==='duel',isPuzzle=filter==='puzzle';$('#collection-title').textContent=isDuel?'手感对决':isPuzzle?'益智解谜':'棋类对弈';$('#collection-description').textContent=isDuel?'七款单人挑战与同屏双人 PK 小作，凭直觉与手感即刻分胜负。':isPuzzle?'八款空间与逻辑小作，留一点时间给好奇心。':'九种经典棋类，邀棋友落座，认真下一局。';$('#game-grid').dataset.collection=filter;$('#game-grid').innerHTML=Object.entries(games).filter(([kind])=>isDuel?!!duelGames[kind]:isPuzzle?(kind==='rubik'||kind==='luban'||!!puzzleGames[kind]):(!duelGames[kind]&&kind!=='rubik'&&kind!=='luban'&&!puzzleGames[kind])).map(([kind,g],index)=>`<article class="game-card"><button class="card-art ${kind}" data-play="${kind}" aria-label="开始${g.name}"><span class="game-number">${String(index+1).padStart(2,'0')} /</span>${duelGames[kind]?duelArt(kind):puzzleGames[kind]?puzzleArt(kind):cardArt(kind)}</button><div class="card-body"><h3>${g.name}</h3><span class="english">${g.english}</span><p>${g.description}</p><div class="card-bottom"><span><span class="card-tag">${g.tag}</span>${g.time}</span>${icon('arrow')}</div><div class="card-learning-actions"><button data-tutorial="${kind}">${tutorialRoom.isCompleted(kind)?'复习教程 ✓':'教程与教学'}</button>${kind==='xiangqi'?'<button data-endgame>经典残局</button>':''}<button data-play="${kind}">开始游戏 ↗</button></div></div></article>`).join('');}
+tutorialRoom.dialog.addEventListener('close',()=>{if(!$('#home-view').hidden)lobby.filter();if(current&&!$('#play-view').hidden&&!scheduleBot())renderGame();});
+function renderCards(filter,query,live,favorites){
+  const labels={
+    chess:['棋类对弈','九种经典棋类，邀棋友落座，认真下一局。'],
+    puzzle:['益智解谜','八款空间与逻辑小作，留一点时间给好奇心。'],
+    duel:['手感对决','七款单人挑战与同屏双人 PK 小作，凭直觉与手感即刻分胜负。']
+  };
+  const group=id=>duelGames[id]?'duel':boardRules[id]?'chess':'puzzle';
+  const entries=Object.entries(games).filter(([id,g])=>query?matchesGame(id,g,query):group(id)===filter);
+  $('#collection-title').textContent=query?'搜索结果':labels[filter][0];
+  $('#collection-description').textContent=query?'在全部游戏中查找。':labels[filter][1];
+  $('#match-count').textContent=query?entries.length+' 项':'';
+  $('#clear-search').hidden=!query;
+  const grid=$('#game-grid');
+  grid.dataset.collection=query?'search':filter;
+  grid.innerHTML=entries.map(([kind,g],index)=>{
+    const game=live.find(entry=>entry.kind===kind);
+    const action=game?'继续 · '+game.moves.length+' 手':store.saves[kind]?.archived?'查看终局':'开始游戏';
+    const liked=favorites.includes(kind);
+    return `<article class="game-card">
+      <div class="card-cover"><button class="card-art ${kind}" data-play="${kind}" aria-label="${action} ${g.name}"><span class="game-number">${String(index+1).padStart(2,'0')} /</span>${duelGames[kind]?duelArt(kind):puzzleGames[kind]?puzzleArt(kind):cardArt(kind)}</button>
+      <button class="favorite" aria-label="收藏${g.name}" data-favorite="${kind}" aria-pressed="${liked}">${liked?'★':'☆'}</button></div>
+      <div class="card-body"><h3>${g.name}</h3><span class="english">${g.english}</span><p>${g.description}</p>
+      <div class="card-bottom"><span><span class="card-tag">${g.tag}</span>${g.time}</span>${icon('arrow')}</div>
+      <div class="card-learning-actions"><button data-tutorial="${kind}">${tutorialRoom.isCompleted(kind)?'复习教程 ✓':'教程与教学'}</button>${kind==='xiangqi'?'<button data-endgame>经典残局</button>':''}<button data-play="${kind}">${action} ↗</button></div></div></article>`;
+  }).join('')||'<p class="no-matches">没有找到这款游戏。换个关键词，或清除搜索查看分类。</p>';
+}
 function cancelBot(){stopPlayback();clearAdvice();input.cancel();ai.cancel();clearTimeout(botTimer);botTimer=null;session++;stopEffects();if(current)current.thinking=false;$('.thinking-badge').hidden=true;}
 function showView(view){
   clearNotice();
@@ -204,11 +230,12 @@ function navigate(view){
   if(view==='puzzle'){openGame('chess',true);return;}
   showView(view);
   if(view==='records')renderRecords();
+  if(view==='home')lobby.render();
 }
 document.querySelectorAll('[data-nav]').forEach(button=>button.addEventListener('click',()=>navigate(button.dataset.nav)));
 $('.brand').addEventListener('click',event=>{event.preventDefault();navigate('home');});
 $('#back-home').addEventListener('click',()=>navigate('home'));
-document.addEventListener('click',event=>{const play=event.target.closest('[data-play]');if(play){if(duelGames[play.dataset.play])openDuel(play.dataset.play);else if(puzzleGames[play.dataset.play])openMind(play.dataset.play);else if(play.dataset.play==='rubik')openRubik();else if(play.dataset.play==='luban')openLuban();else openGame(play.dataset.play);}if(event.target.closest('[data-endgame]'))openEndgame();const filter=event.target.closest('[data-filter]');if(filter){document.querySelectorAll('[data-filter]').forEach(x=>{x.classList.toggle('selected',x===filter);x.setAttribute('aria-pressed',String(x===filter));});renderCards(filter.dataset.filter);}});
+document.addEventListener('click',event=>{const play=event.target.closest('[data-play]');if(play){lobby.remember(play.dataset.play);if(duelGames[play.dataset.play])openDuel(play.dataset.play);else if(puzzleGames[play.dataset.play])openMind(play.dataset.play);else if(play.dataset.play==='rubik')openRubik();else if(play.dataset.play==='luban')openLuban();else openGame(play.dataset.play);}if(event.target.closest('[data-endgame]'))openEndgame();const filter=event.target.closest('[data-filter]');if(filter)lobby.select(filter.dataset.filter);if(event.target.closest('.see-records'))navigate('records');});
 
 const mindRoom=new PuzzleRoom($('#mind-view'),()=>navigate('home'));
 function openMind(kind){cancelBot();if(current){saveCurrent();current=null;}showView('mind');mindRoom.open(kind);}
@@ -729,4 +756,6 @@ window.addEventListener('beforeunload',()=>{if(current)saveCurrent();});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(playback!==null){stopPlayback();updateReview(getMoves());}input.cancel();if(current)saveCurrent();stopEffects();scene3d?.setActive(false);rubikScene?.setActive(false);lubanScene?.setActive(false);}else{if(current&&store.appearance.view==='3d'&&!$('#play-view').hidden){scene3d?.setActive(true);syncScene();}if(!$('#unlock-view').hidden)rubikScene?.setActive(true);if(!$('#luban-view').hidden)lubanScene?.setActive(true);}});
 $('#today-date').textContent=new Date().toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'});
 $('#hero-board').innerHTML=heroArt();$('#puzzle-mini').innerHTML=Array.from({length:16},(_,i)=>`<span class="${(Math.floor(i/4)+i%4)%2?'dark':''}">${({3:['k','b'],5:['q','w'],10:['k','w']})[i]?pieceSVG(...({3:['k','b'],5:['q','w'],10:['k','w']})[i]):''}</span>`).join('');
-hydrateIcons();updateSound();updateEffectsButton();renderCards();
+hydrateIcons();updateSound();updateEffectsButton();
+const lobby=createLobby(games,boardRules,store,AI_LEVEL_NAMES,icon,renderCards);
+lobby.render();
